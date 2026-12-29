@@ -131,7 +131,7 @@ async function startAR() {
     $('cam').srcObject = stream; $('cam').hidden = false; await $('cam').play(); addEventListener('deviceorientation', onOrient); return true;
   } catch (e) {
     const closed = !isSecureContext || self !== top || !navigator.mediaDevices; $('noarhead').textContent = tr(closed ? 'Kameraet er ikke tilgængeligt her' : 'Siden mangler din tilladelse');
-    $('noartext').textContent = tr(closed ? 'Her er der ikke adgang til kamera og bevægelsessensorer. Åbn kkjaer.com/kaloe i Safari på telefonen.' : e.message === 'sensor' ? 'Siden skal have lov til at bruge telefonens bevægelsessensorer. Luk fanen, åbn siden igen, og tryk Tillad.' : 'Kameraet kunne ikke startes. Giv Safari lov til at bruge kameraet for denne side, og prøv igen.');
+    $('noartext').textContent = tr(closed ? 'Her er der ikke adgang til kamera og bevægelsessensorer. Åbn kaloeslot.dk i Safari på telefonen.' : e.message === 'sensor' ? 'Siden skal have lov til at bruge telefonens bevægelsessensorer. Luk fanen, åbn siden igen, og tryk Tillad.' : 'Kameraet kunne ikke startes. Giv Safari lov til at bruge kameraet for denne side, og prøv igen.');
     stopAR(); $('noar').showModal(); return false;
   }
 }
