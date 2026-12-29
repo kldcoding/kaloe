@@ -8,15 +8,17 @@ export function tr(s, felter, stille) {
   let v = s; if (valgt !== 'da' && s) { v = ord[s]; if (v === undefined) { if (!stille) mangler.add(s); v = s; } }
   return felter ? v.replace(/\{(\w)\}/g, (_, k) => felter[k]) : v;
 }
+// Vilfred Friborg Hansens navn og hans bog bliver til links alle steder, også i oversættelserne
+const NY = 'target="_blank" rel="noopener"'; export const medLinks = h => h.replace(/Vilfred Friborg Hansen/g, `<a href="http://friborghansen.dk/" ${NY}>$&</a>`).replace(/(<cite>)?Kalø, slottet og godset i 700 år(<\/cite>)?/g, `<a href="https://boggalleriet.dk/shop/kaloe-slottet-og-19318p.html" ${NY}>$&</a>`);
 export const tal = (n, d = 0) => n.toLocaleString(valgt, { minimumFractionDigits: d, maximumFractionDigits: d });
 // den faste tekst i siden samles én gang, før app.js rører den, og skrives igen ved hvert skift
 const faste = [];
 (function saml(e) {
-  if (SPRING.has(e.tagName) || e.id === 'load') return;
+  if (SPRING.has(e.tagName) || e.id === 'hent-tekst') return;
   for (const a of ['aria-label', 'title']) { const s = e.getAttribute(a); if (s) faste.push(() => e.setAttribute(a, tr(s))); }
   if (e.tagName.toLowerCase() === 'svg') return;
   const tekst = [...e.childNodes].filter(n => n.nodeType === 3 && /\p{L}/u.test(n.data));
-  if (tekst.length && e.children.length && [...e.children].every(k => INDI.has(k.tagName))) { const s = e.innerHTML.trim(); faste.push(() => { e.innerHTML = tr(s); }); return; }
+  if (tekst.length && e.children.length && [...e.children].every(k => INDI.has(k.tagName))) { const s = e.innerHTML.trim(); faste.push(() => { e.innerHTML = medLinks(tr(s)); }); return; }
   for (const n of tekst) { const [, a, s, b] = n.data.match(/^(\s*)([^]*?)(\s*)$/); faste.push(() => { const v = tr(s); n.data = v && a + v + b; }); }
   for (const k of e.children) saml(k);
 })(document.body);

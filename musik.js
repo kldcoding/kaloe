@@ -19,7 +19,7 @@ export function lavMusik({ store, aar }) {
   const liste = () => LISTE[aar()];
   function tegn() {
     const k = $('musik'); k.setAttribute('aria-pressed', til); k.title = tr(til ? 'Slå musikken fra' : 'Slå musikken til');
-    $('mu-til').setAttribute('aria-pressed', til); $('mu-fra').setAttribute('aria-pressed', !til); $('mu-naeste').hidden = !til || fejl;
+    $('mu-naeste').hidden = !til || fejl;
     $('mu-nu').textContent = fejl ? tr('Musikken kunne ikke hentes. Prøv igen om lidt.') : til && nu ? `${STYKKER[nu][0]}. ${tr(STYKKER[nu][1])}` : tr('Melodier fra borgens tid, spillet på harpe, fløjte, fiddel, psalter og tromme.');
   }
   function ton_(maal, ms, saa) {                                  // toner lyden op eller ned. iPhone styrer selv lydstyrken og springer det over
@@ -47,7 +47,7 @@ export function lavMusik({ store, aar }) {
     if (!v) { if (a) ton_(0, 500, () => a.pause()); tegn(); return; }
     if (a && nu && liste().includes(nu) && !a.ended && a.currentTime > 0) { a.volume = 0; start(); ton_(STYRKE, 700); tegn(); } else spil();
   }
-  $('musik').onclick = $('mu-til').onclick = $('mu-fra').onclick = e => saet(e.currentTarget.id === 'musik' ? !til : e.currentTarget.id === 'mu-til');
+  $('musik').onclick = () => saet(!til);
   $('mu-naeste').onclick = () => { nr++; spil(); };
   document.addEventListener('visibilitychange', () => { if (!a || !til || window.kalo?.vr?.aktiv) return; if (document.hidden) { clearTimeout(ur); a.pause(); } else if (a.ended) { nr++; spil(); } else start(); });
   vedSprog(tegn); tegn(); if (store.get('kalo-musik')) saet(true, false);

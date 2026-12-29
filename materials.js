@@ -11,7 +11,7 @@ const HEAD = `uniform sampler2D uNoise; uniform vec3 uMin, uSky, uFire, uDag, uD
 const SHORE = `{ float st = smoothstep(-18.9, -20.1, vW.y + (n1.g - .5) * 2.4); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.38,.33,.25), vec3(.20,.19,.175), step(.5, n1.b)) * (.7 + .6 * n1.r), st); }`;
 // sne: lægger sig på alt, der vender opad og kan se himlen. Det beregnede himmellys fortæller, hvad der er i læ
 const FIG = k => k === 'figur' || k === 'figurInde';
-const SNE = (kind, open, lite) => kind === 'folk' || FIG(kind) ? '' : kind === 'trae' ? `if (uSne > 0.) { if (texture2D(uNoise, vMapUv * 1.7).r < uSne * .56) discard; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.17,.14,.12), vec3(.74,.78,.83), smoothstep(.45,.65,texture2D(uNoise, vMapUv * 3.1).g)), uSne * .92); }` : `if (uSne > 0.) {
+const SNE = (kind, open, lite) => kind === 'folk' || kind === 'ved' || FIG(kind) ? '' : kind === 'trae' ? `if (uSne > 0.) { if (texture2D(uNoise, vMapUv * 1.7).r < uSne * .56) discard; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.17,.14,.12), vec3(.74,.78,.83), smoothstep(.45,.65,texture2D(uNoise, vMapUv * 3.1).g)), uSne * .92); }` : `if (uSne > 0.) {
     vec3 nS = inverseTransformDirection(nonPerturbedNormal, viewMatrix); vec3 qn = texture2D(uNoise, vW.xz * .13).rgb, qf = texture2D(uNoise, vW.xz * .9 + vW.y * .3).rgb; float aaben = ${open ? '1.' : 'smoothstep(.36, .60, dot(vLys.rgb, vec3(.333)))'};
     float sd = smoothstep(.30, .60, nS.y + (qn.r - .5) * .30) * aaben; ${kind === 'ground' || kind === 'gaard' ? 'sd *= mix(1., smoothstep(.30, .52, qn.g * .6 + qf.r * .4), .75);' : kind === 'far' ? 'sd *= mix(.42, .95, smoothstep(.06, .16, dot(diffuseColor.rgb, vec3(.333))));' : kind === 'grass' ? 'sd *= mix(.80, 1., smoothstep(.34, .5, qf.g));' : ''}
     sd = max(sd, aaben * .42 * smoothstep(.60, .80, texture2D(uNoise, vec2(vW.x + vW.z, vW.y) * .43).g * .6 + texture2D(uNoise, vec2(vW.x * .8 - vW.z, vW.y * 1.3) * .071 + .3).r * .5)) * uSne;
@@ -24,6 +24,8 @@ const GAARD = `{ // gårdene: sten hvor der var mest trafik (portvejen, langs hu
       vec3 jord = mix(vec3(.225, .165, .105), vec3(.33, .265, .185), a1.r) * (.72 + .5 * a2.g) * (.86 + .28 * a3.r); jord = mix(jord, vec3(.40, .37, .31), .6 * smoothstep(.70, .80, a3.g)); jord *= 1. - .35 * smoothstep(.62, .75, a1.b);
       jord = mix(jord, vec3(.15, .17, .06), .5 * smoothstep(.60, .75, a2.g) * (1. - smoothstep(.4, 1.6, abs(bn)))); diffuseColor.rgb = mix(diffuseColor.rgb, jord, jordDel); }`;
 // stof: vævede tråde og slid, som følger figuren og ikke verden
+// hvor sikker viden er: grønt er målt op, gult er sandsynligt, lyse striber er gæt. uGr: højden, hvor det ene afløser det andet
+const VED = `{ float g = smoothstep(-.03, .03, vW.y - uGr.x) + smoothstep(-.03, .03, vW.y - uGr.y); float s = step(.42, fract((vW.x + vW.z) * .5 + vW.y * .5)); vec3 gaet = mix(vec3(.50, .44, .36), vec3(.84, .80, .71), s); diffuseColor.rgb = g < 1. ? mix(vec3(.012, .215, .165), vec3(.77, .40, .028), g) : mix(vec3(.77, .40, .028), gaet, g - 1.); }`;
 const VAEV = `{ float st = step(vMapUv.y, .058) * step(vMapUv.x, .04), taet = clamp(1.4 - length(vViewPosition) * .16, 0., 1.); vec2 q = vec2(vO.x + vO.z, vO.y); float slid = texture2D(uNoise, q * .9).g, tr = texture2D(uNoise, q * vec2(7., 9.)).r; diffuseColor.rgb *= mix(1., (.80 + .36 * slid) * (1. + st * taet * ((tr - .5) * .34 + .07 * sin(q.x * 1500.) * sin(vO.y * 1500.))), .35 + .65 * st); }`;
 const WEATHER = {
   far: `diffuseColor.rgb *= .70 + .62 * texture2D(uNoise, vW.xz * .004).r; diffuseColor.rgb *= .78 + .44 * n2.g; diffuseColor.rgb *= mix(1., .62 + .76 * n3.r, .8); diffuseColor.rgb *= mix(1., .55 + .9 * texture2D(uNoise, vW.xz * .9).g, exp(-length(vViewPosition) / 60.));`,
@@ -45,11 +47,11 @@ WEATHER.gaard = GAARD + WEATHER.ground.replace('ude * .60', 'ude * .25').replace
 const LITE = `diffuseColor.rgb *= .80 + .42 * n1.r; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.60,.64,.50), ude * WALL * smoothstep(2.2, 0., vW.y));`;
 function dress(m, kind, open, lite) {
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, shared);
+    Object.assign(s.uniforms, shared); if (kind === 'ved') s.uniforms.uGr = { value: m.userData.gr };
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${open ? '' : 'attribute vec4 lys; attribute float nat;'} varying vec3 vW; varying vec4 vLys; varying float vNat; ${FIG(kind) ? 'varying vec3 vO;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${FIG(kind) ? 'vO = position;' : ''} vec4 wp = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nwp = instanceMatrix * wp;\n#endif\nvW = (modelMatrix * wp).xyz; vLys = ${open ? 'vec4(1.,1.,1.,0.)' : 'lys'}; vNat = ${open ? '0.' : 'nat'};`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}${FIG(kind) ? '\nvarying vec3 vO; uniform vec3 uRum;' : ''}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}${kind === 'ved' ? ' uniform vec2 uGr;' : ''}${FIG(kind) ? '\nvarying vec3 vO; uniform vec3 uRum;' : ''}`)
       .replace('#include <map_fragment>', `#include <map_fragment>\n{ vec2 g = abs(normalize(cross(dFdx(vW), dFdy(vW))).y) > .6 ? vW.xz : vec2(vW.x + vW.z * 1.01, vW.y);
-        vec3 n1 = texture2D(uNoise, g * .031).rgb${lite ? '' : ', n2 = texture2D(uNoise, g * .083 + .37).rgb, n3 = texture2D(uNoise, g * .29 + .11).rgb'}; float ude = smoothstep(.35, .62, dot(vLys.rgb, vec3(.333))); ${lite ? (kind === 'none' || kind === 'folk' ? '' : FIG(kind) ? VAEV : LITE.replace('WALL', kind === 'wall' ? '.7' : '0.') + (kind === 'gaard' ? GAARD : kind === 'grass' ? SHORE : kind === 'far' ? 'diffuseColor.rgb *= (.72 + .56 * n1.g) * mix(1., .55 + .9 * texture2D(uNoise, vW.xz * .9).g, exp(-length(vViewPosition) / 60.));' : '')) : WEATHER[kind]} diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.)); }`)
+        vec3 n1 = texture2D(uNoise, g * .031).rgb${lite ? '' : ', n2 = texture2D(uNoise, g * .083 + .37).rgb, n3 = texture2D(uNoise, g * .29 + .11).rgb'}; float ude = smoothstep(.35, .62, dot(vLys.rgb, vec3(.333))); ${kind === 'ved' ? VED : lite ? (kind === 'none' || kind === 'folk' ? '' : FIG(kind) ? VAEV : LITE.replace('WALL', kind === 'wall' ? '.7' : '0.') + (kind === 'gaard' ? GAARD : kind === 'grass' ? SHORE : kind === 'far' ? 'diffuseColor.rgb *= (.72 + .56 * n1.g) * mix(1., .55 + .9 * texture2D(uNoise, vW.xz * .9).g, exp(-length(vViewPosition) / 60.));' : '')) : WEATHER[kind]} diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.)); }`)
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${kind === 'folk' || kind === 'figur' ? 'float baal = 0.; if (uFak > 0.) { vec3 nW = inverseTransformDirection(normal, viewMatrix); for (int i = 0; i < 12; i++) { vec3 l = uBaal[i].xyz - vW; float q = dot(l, l); baal += uBaal[i].w * max(.12, dot(nW, l) / sqrt(q)) / (q + .7); } }' : ''}\nirradiance = ${open ? `uSky * uDag * (.62 + .38 * inverseTransformDirection(normal, viewMatrix).y)${kind === 'folk' || kind === 'figur' ? ' * .82 + uFire * uFak * baal' : ''}${kind === 'figurInde' ? ' * 0. + uRum * (.8 + .3 * inverseTransformDirection(normal, viewMatrix).y)' : ''}` : 'vLys.rgb * vLys.rgb * 2. * uDag + uFire * (vLys.a * vLys.a + vNat * vNat * uFak) * 12. + uMin'};`)
       .replace('#include <normal_fragment_begin>', m.alphaTest ? 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;' : '#include <normal_fragment_begin>')      // blade lyses ens fra begge sider
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${kind === 'gaard' ? 'normal = normalize(mix(normal, nonPerturbedNormal, jordDel * .82));' : ''}${SNE(m.alphaTest ? 'trae' : kind, open, lite)}`)
@@ -75,14 +77,15 @@ function panorama() {
       const top = Math.max(3, (h * .72 + z * rough * .33) * (1 - (1 - end) ** 2) + r() * 1.6 * (1 - mist) * 4), th = top * H / TOP, wood = Math.min(1, Math.max(0, .55 + .5 * Math.sin(k * 23 + wave[2][0]) + .5 * Math.sin(k * 57 + wave[4][0]) + .3 * Math.sin(k * 131 + wave[5][0]))), tone = (p, q) => p.map((v, n) => v * wood + q[n] * (1 - wood)), g = x.createLinearGradient(0, y0 - th, 0, y0), mixc = (q, m) => `rgb(${q.map((v, n) => Math.round(v * (1 - m) + hz[n] * m)).join()})`; g.addColorStop(0, mixc(tone([52, 74, 50], [96, 114, 74]), mist)); g.addColorStop(.55, mixc(tone([64, 84, 56], [132, 136, 90]), mist)); g.addColorStop(1, mixc([120, 128, 104], Math.min(1, mist + .08))); x.fillStyle = g; x.fillRect(a, y0 - th, 1, th + H - y0); } }
   pano = new THREE.CanvasTexture(c); pano.wrapS = THREE.RepeatWrapping; pano.anisotropy = 4; pano.premultiplyAlpha = true; return pano;
 }
-export function materials(aniso = 8, lite = false) {
-  let ready; const done = new Promise(r => { ready = r; }), wait = new THREE.LoadingManager(() => ready(), undefined, u => console.warn('mangler', u)), loader = new THREE.TextureLoader(wait);
+export function materials(aniso = 8, lite = false, frem) {
+  let ready; const done = new Promise(r => { ready = r; }), wait = new THREE.LoadingManager(() => ready(), (_, n, af) => frem?.(n / af), u => console.warn('mangler', u)), loader = new THREE.TextureLoader(wait);
   const image = (name, w, h, color, an) => { const t = loader.load('./tex/' + name); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / w, 1 / h); t.anisotropy = an; if (color) t.colorSpace = THREE.SRGBColorSpace; return t; };
   shared.uNoise.value ??= image('noise.png', 1, 1, false, 4);
   const cache = {}, pair = (n, w, h) => cache[n + w] ||= lite ? { map: image('let/' + n + '.webp', w, h, true, 2) } : { map: image(n + '.webp', w, h, true, aniso), normalMap: image(n + '_n.webp', w, h, false, aniso) };
   const hud = loader.load('./figur/hud.webp'); hud.colorSpace = THREE.SRGBColorSpace; hud.anisotropy = 4;
   const M = (kind, { roughness = .92, normalMap, normalScale, ...o }, open) => dress(lite ? new THREE.MeshLambertMaterial({ shadowSide: THREE.DoubleSide, ...o }) : new THREE.MeshStandardMaterial({ roughness, metalness: 0, shadowSide: THREE.DoubleSide, ...(normalMap ? { normalMap, normalScale } : {}), ...o }), kind, open, lite), T = (kind, n, w, h, depth, o = {}, open) => M(kind, { ...pair(n, w, h), normalScale: new THREE.Vector2(depth, depth), ...o }, open);
-  return { done,
+  const ved = {};
+  return { done, ved: (a, b) => ved[a + '|' + b] ??= (() => { const m = M('ved', { roughness: 1 }); m.userData.gr = new THREE.Vector2(a, b); return m; })(),
     brick: T('wall', 'brick', 2.94, 3, 1), brick2: T('wall', 'brick', 2.94, 3, 1, { color: '#fff0de' }), ruin: T('wall', 'ruin', 2.94, 3, 1.2),
     tile: T('roof', 'tile', 1.92, 2.16, 1.1, { roughness: .8 }), thatch: T('roof', 'thatch', 3, 3, 1),
     lime: T('wall', 'plaster', 3, 3, 1, { color: '#f6ecd8' }), white: T('inner', 'plaster', 3, 3, 1), wood: T('inner', 'wood', 2, 2, .9, { roughness: .74 }), timber: T('inner', 'timber', 1, 1, 1, { roughness: .85 }),
@@ -116,12 +119,24 @@ export function flames(lights, mat) {
 // det bløde skær omkring fakler og fyrfade
 export function halos(lights, mat) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lights.flatMap(l => [l.at[0], l.at[2], -l.at[1]]), 3)); g.setAttribute('r', new THREE.Float32BufferAttribute(lights.map(l => l.lygte ? .35 : l.r * 5), 1)); const p = new THREE.Points(g, mat); p.frustumCulled = false; p.renderOrder = 6; return p; }
 // lægger det forudberegnede lys på: fire tal pr. punkt (rødt, grønt, blåt himmel- og genskin, samt ildskær), og et femte til nattens fakler
-// lys.json rummer lyset omkring 1500 og de punkter, der er anderledes i 1400-tallet
-export async function applyLight(parts) {
-  let d; try { d = await (await fetch('./lys.json')).json(); } catch { return () => {}; } const un = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), sets = [];
-  for (const k in parts) for (const m of parts[k].children) { const key = k + '/' + m.userData.mat, a = m.geometry?.attributes.lys, e = m.geometry?.attributes.nat; if (!a || !d[key]) continue; const L = un(d[key]); if (L.length !== a.array.length) { console.warn('lys passer ikke', key); continue; } const N = d[key + '#'] ? un(d[key + '#']) : new Uint8Array(L.length / 4), o = { a, e, 1500: [L, N], 1400: [L, N] };
-    if (d[key + '@']) { const [i, v] = d[key + '@'].map(un), I = new Uint32Array(i.buffer), L4 = L.slice(), N4 = N.slice(); I.forEach((p, q) => { for (let c = 0; c < 4; c++) L4[p * 4 + c] = v[q * 5 + c]; N4[p] = v[q * 5 + 4]; }); o[1400] = [L4, N4]; } sets.push(o); }
-  return aar => { for (const o of sets) { const v = o[aar] ?? o[1400]; o.a.array.set(v[0]); o.e.array.set(v[1]); o.a.needsUpdate = o.e.needsUpdate = true; } };
+// lys1400.json er grundlaget. lys1313.json og lys1500.json rummer kun det, der er anderledes, og hentes, når årstallet skal bruges (se bake/del_lys.py)
+export function lavLys(parts) {
+  const un = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), sets = {}, hentet = {}; let nu = 1400;
+  for (const k in parts) for (const m of parts[k].children) { const a = m.geometry?.attributes.lys, e = m.geometry?.attributes.nat; if (!a) continue; for (let i = 0; i < a.array.length; i++) a.array[i] = i % 4 === 3 ? 0 : 165; sets[k + '/' + m.userData.mat] = { a, e }; }      // jævnt lys, til det rigtige er hentet
+  const laeg = (o, [L, N]) => { o.a.array.set(L); o.e.array.set(N); o.a.needsUpdate = o.e.needsUpdate = true; }, paa = () => { for (const k in sets) { const o = sets[k], v = nu === 1500 && o.sen || o.v; if (v && v !== o.vist) { laeg(o, v); o.vist = v; } } };
+  function ind(d, y) {
+    for (const key in sets) {
+      const o = sets[key]; if (d[key]) { const L = un(d[key]); if (L.length !== o.a.array.length) { console.warn('lys passer ikke', key); continue; } o.v = [L, d[key + '#'] ? un(d[key + '#']) : new Uint8Array(L.length / 4)]; }
+      const s = d[key + '@']; if (s && o.v) { const [i, v] = s.map(un), I = new Uint32Array(i.buffer), L = o.v[0].slice(), N = o.v[1].slice(); I.forEach((p, q) => { for (let c = 0; c < 4; c++) L[p * 4 + c] = v[q * 5 + c]; N[p] = v[q * 5 + 4]; }); o.sen = [L, N]; }
+    }
+    paa();
+  }
+  async function fil(y, frem) {                                // frem: hvor stor en del der er hentet
+    const r = await fetch(`./lys${y}.json`); if (!r.ok) throw new Error('lys ' + y); if (!frem || !r.body) return r.json();
+    const l = r.body.getReader(), dele = []; let n = 0; for (;;) { const { done, value } = await l.read(); if (done) break; dele.push(value); n += value.length; frem(Math.min(1, n / 2.99e6)); } return JSON.parse(await new Blob(dele).text());
+  }
+  const hent = (y, frem) => hentet[y] ??= (async () => { if (y !== 1400) await hent(1400); ind(await fil(y, frem), y); })().catch(e => { console.warn(e); delete hentet[y]; });
+  return { hent, saet(y) { nu = y; paa(); } };
 }
 // middellyset i et rum om dagen (nat = 0) eller om natten (nat = 1), så øjet kan vænne sig til det
 export function level(part, r, nat = 0, dag = .04, fak = 1) {
