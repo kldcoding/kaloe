@@ -12,6 +12,7 @@ import { lavMusik } from './musik.js';
 import { lavVR } from './vr.js';
 import { lavSpil } from './spil.js';
 import { STANDERE, buildStandere, saetHoejde } from './standere.js';
+import { lavFri, lavSkridt } from './fri.js';
 
 let musik = null, vr = null, vrHen = null;                    // vrHen: VR-brugeren skal flyttes hertil
 const $ = id => document.getElementById(id), store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* uden lager */ } } };
@@ -67,7 +68,7 @@ const iTaarn = r => !!r && /^(Hovedtårnet|Tårnets)/.test(r.name);
 const canCmp = () => mode === 'walk' && (iTaarn(here) && here.z < 9 && !flying || !here) && (flying || me.f < 1.5 || me.f > 7 || iTaarn(here)), cmpOn = () => !tur && cmp && canCmp();
 function goto(v) {
   if (K.VIEWPOINTS.includes(v)) vp = v;
-  if (mode === 'ar') { me.x = v.at[0]; me.y = v.at[1]; me.z = eyeAt(v); aim(me, v.look); const t = tried[v.id] ?? {}; cal.dist = t.dist ?? 0; cal.up = t.up ?? 0; started = locked = false; adjust(); }
+  if (mode === 'ar') { me.x = v.at[0]; me.y = v.at[1]; me.z = eyeAt(v); aim(me, v.look); const t = tried[v.id] ?? {}; cal.dist = t.dist ?? 0; cal.up = t.up ?? 0; started = locked = friStart = false; fri.stop(); arValgt = true; adjust(); }
   else { const at = aar === 1313 && v.h13 || aar !== 1500 && v.h14 || v.home || v.at; stand(at[0], at[1], v.up ?? 1); lift = v.up > 20 ? 1.2 : 0; me.z += lift; aim(me, v.look); if (cmpWish) { cmp = true; cmpKept = false; setSplit(.5); } }
   spot = v; moved = false; dirty = true;
 }
@@ -75,16 +76,16 @@ function gotoRoom(r) { stand(...r.pos, r.z + .4, r.aim ?? [r.pos[0], r.pos[1] + 
 const navn = p => aar === 1313 && p.n13 || aar === 1400 && p.n14 || p.name, tekst = p => aar === 1313 && p.t13 || aar === 1400 && p.t14 || p.text;
 const ringIn = K.pt([[236, 305], [1243, 213], [1268, 1062], [1083, 1085], [828, 1172], [272, 1212], [236, 965]]), edgeIn = K.pt(K.PLAN.edge);
 function whereAmI() {
-  if (mode === 'ar') return vp.name; if (tur) return here ? here.name : tur.d.navne.findLast(n => n[0] <= tur.t * 10)?.[1] ?? turNu()[tur.i][0]; if (flying) return 'I luften'; if (here) return here.name; if (spot && !moved) return navn(spot); if (me.f > 21) return 'Tårnet'; if (me.f > 12 && me.f < 14) return 'Hjørnetårnet'; if (me.f > 7 && me.f < 8 && me.y > 28) return 'Vægtergangen'; const p = [me.x, me.y];
+  if (mode === 'ar' && !friNu()) return vp.name; if (tur) return here ? here.name : tur.d.navne.findLast(n => n[0] <= tur.t * 10)?.[1] ?? turNu()[tur.i][0]; if (flying) return 'I luften'; if (here) return here.name; if (spot && !moved) return navn(spot); if (me.f > 21) return 'Tårnet'; if (me.f > 12 && me.f < 14) return 'Hjørnetårnet'; if (me.f > 7 && me.f < 8 && me.y > 28) return 'Vægtergangen'; const p = [me.x, me.y];
   return K.inside(p, houses[8]) ? 'Porten' : K.inside(p, ringIn) ? 'Borggården' : K.inside(p, edgeIn) ? 'Forgården' : K.onBridge(...p) ? 'Broen' : K.whereOut(...p);
 }
 // knapper og tekster følger tilstanden. Kaldes i hvert billede, men rører kun siden, når noget er ændret
 let shown = '';
 function chrome() {
-  const ar = mode === 'ar', c = cmpOn(), can = canCmp(), name = whereAmI(), txt = ar ? (!started || locked ? vp.where : '') : tur && !here ? tur.d.navne.findLast(n => n[0] <= tur.t * 10)?.[2] ?? '' : here ? here.text : spot && !moved && !flying ? tekst(spot) : !store.known ? HINT[flying ? 1 : 0] : '', key = [sprog(), mode, c, can, name, txt, flying, run || keys.has('run'), locked, started, taet()?.navn].join('|');
+  const ar = mode === 'ar', c = cmpOn(), can = canCmp(), name = whereAmI(), txt = ar ? (friNu() && locked ? (here ? here.text : friTekst()) : friStart && !started ? 'Du kan begynde, hvor du står. Kig efter tårnruinen.' : !started || locked ? vp.where : '') : tur && !here ? tur.d.navne.findLast(n => n[0] <= tur.t * 10)?.[2] ?? '' : here ? here.text : spot && !moved && !flying ? tekst(spot) : !store.known ? HINT[flying ? 1 : 0] : '', key = [sprog(), mode, c, can, name, txt, flying, run || keys.has('run'), locked, started, friVil, friStart, taet()?.navn].join('|');
   if (key === shown) return; shown = key; document.body.classList.toggle('ar', ar); bredde(); document.body.classList.remove('tavs'); clearTimeout(tavs); tavs = setTimeout(() => { if (mode !== 'ar' || locked) document.body.classList.add('tavs'); }, 3500 + tr(txt).length * 45);
   $('navn').textContent = tr(name); const p = $('say').firstElementChild, b = document.createElement('b'); b.textContent = tr(name) + '. '; HINT.includes(txt) ? p.replaceChildren(tr(txt)) : p.replaceChildren(b, tr(txt)); $('cmp').textContent = tr(smaa() ? 'I dag' : 'Før og nu'); const t = taet(); $('mere').hidden = !t || ar; if (t) $('mere').textContent = t.navn === name ? tr('Læs mere') : tr('Læs om: {x}', { x: tr(t.navn) }); $('say').hidden = !txt && (!t || ar); p.hidden = !txt;
-  $('how').hidden = $('cmp').hidden = ar; $('again').hidden = !ar || !locked; const lob = !flying && (run || keys.has('run')); $('gaa').setAttribute('aria-pressed', !flying && !lob); $('lob').setAttribute('aria-pressed', lob); $('flyv').setAttribute('aria-pressed', flying); const gang = tr(flying ? 'Flyv' : lob ? 'Løb' : 'Gå'); $('skift').textContent = gang; $('skift').setAttribute('aria-label', tr('Bevægelse: {x}. Tryk for at skifte', { x: gang }));
+  $('how').hidden = $('cmp').hidden = ar; $('again').hidden = !ar || !locked; $('fri').hidden = !ar || !locked || oppe(); $('fri').setAttribute('aria-pressed', friVil); const lob = !flying && (run || keys.has('run')); $('gaa').setAttribute('aria-pressed', !flying && !lob); $('lob').setAttribute('aria-pressed', lob); $('flyv').setAttribute('aria-pressed', flying); const gang = tr(flying ? 'Flyv' : lob ? 'Løb' : 'Gå'); $('skift').textContent = gang; $('skift').setAttribute('aria-label', tr('Bevægelse: {x}. Tryk for at skifte', { x: gang }));
   $('cmp').setAttribute('aria-pressed', c); $('cmp').disabled = !can; $('cmp').title = tr(can ? 'Sammenlign ruinen i dag med borgen dengang' : 'Virker udendørs og i hovedtårnet');
   $('split').hidden = ar ? !locked : !c; $('nat').hidden = $('turknap').hidden = $('vinter').hidden = ar; $('stick').hidden = ar || !touchy; $('loft').hidden = ar || !flying; $('mini').style.display = ar ? 'none' : ''; $('kam').setAttribute('aria-pressed', ar); $('kam').lastElementChild.textContent = tr(ar ? 'Afslut' : 'Kamera');
 }
@@ -101,6 +102,35 @@ $('mobil').addEventListener('click', e => { if (e.target.closest('button')) $('v
 $('skift').onclick = () => { const lob = !flying && run; (flying || lob && spil.laast() ? $('gaa') : lob ? $('flyv') : $('lob')).click(); };
 
 // ---------- indpasning på stedet ----------
+// gå frit: stedet følger telefonens skridt og GPS, se fri.js. friStart: begyndt, hvor man står, i stedet for ved et udsigtspunkt
+const fri = lavFri(); let friVil = store.get('kalo-fri') ?? true, friStart = false, arValgt = false, gpsNr = null, gpsNej = false, skridt = lavSkridt(), skridtT = 0, friYaw = 0, vaagen = null, svagt = 0;
+const oppe = () => vp.up !== undefined && !friStart, friNu = () => mode === 'ar' && (friStart || fri.igang), friTekst = () => gpsNej ? 'Gå frit rundt, og se dig for. Siden må ikke bruge din placering, så borgen følger kun dine skridt. Passer den ikke, så stå stille, og tryk Justér.' : svagt ? 'GPS-signalet er svagt lige nu. Gå lidt væk fra mure og træer. Passer borgen ikke, så stå stille, og tryk Justér.' : 'Gå frit rundt, og se dig for. Borgen følger med. Passer den ikke længere med ruinen, så stå stille, og tryk Justér.';
+const tid_ = () => performance.now() / 1000;
+function startGps() {
+  if (gpsNr !== null || !navigator.geolocation) return; gpsNr = navigator.geolocation.watchPosition(p => {
+    const c = p.coords, t = tid_(), foer = fri.ref; gpsNej = false; fri.gps(c.latitude, c.longitude, c.accuracy, t); const s = c.accuracy > 20 ? 1 : 0; if (s !== svagt) { svagt = s; dirty = true; }
+    if (!foer && fri.ref) gemNulpunkt();
+    if (mode === 'ar' && !started && friVil && (friStart || !arValgt)) { const h = fri.her(store.get('kalo-nulpunkt'), t); if (h && Math.hypot(...h) < 260) { me.x = h[0]; me.y = h[1]; me.z = jordAr(me.x, me.y) + EYE; me.f = me.z - EYE; cal.dist = 0; if (!friStart) { friStart = true; cal.up = 0; here = undefined; moved = true; } adjust(); } }
+  }, e => { if (e.code === 1) { gpsNej = true; stopGps(); dirty = true; } }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+}
+function stopGps() { if (gpsNr !== null) navigator.geolocation.clearWatch(gpsNr); gpsNr = null; }
+// planens midte i GPS-tal huskes på telefonen, så man næste gang kan begynde hvor som helst. Kun hvis man faktisk er på Kalø
+function gemNulpunkt() { if (!fri.ref || !fri.vedKaloe()) return; const g = store.get('kalo-nulpunkt'), n = Math.min(g?.[2] ?? 0, 9), r = fri.ref; store.set('kalo-nulpunkt', g ? [(g[0] * n + r[0]) / (n + 1), (g[1] * n + r[1]) / (n + 1), n + 1] : [...r, 1]); }
+const jordAr = (x, y) => { let s = 0; for (const [a, b] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) s += K.ground(x + a, y + b); return Math.max(s / 5, K.SEA); };      // jævnet, så en lille GPS-fejl ved graven ikke giver et hop i højden
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity; if (!a || a.x === null) return; const t = tid_(), n = skridt(Math.hypot(a.x, a.y, a.z), t, t - skridtT); skridtT = t; if (!n || !fri.igang || !locked) return;
+  fri.gaa(n, -Math.sin(friYaw), Math.cos(friYaw), t);
+}
+function friLaas() {                                            // borgen er rettet ind: herfra må man gå
+  if (!friVil || oppe()) { fri.stop(); return; }
+  const t = arTarget(), dx = t[0] - me.x, dy = t[1] - me.y, D = Math.hypot(dx, dy) || 1; me.x += dx / D * cal.dist; me.y += dy / D * cal.dist; cal.dist = 0; me.f = me.z - EYE; moved = true; here = undefined; fri.start(me.x, me.y, tid_()); gemNulpunkt(); startGps();
+}
+function friTick(dt) {
+  if (mode !== 'ar' || !haveQ) return; tmp.set(0, 0, -1).applyQuaternion(devQ); if (Math.hypot(tmp.x, tmp.z) > .3) friYaw = Math.atan2(-tmp.x, -tmp.z) + cal.yaw; if (!locked || !fri.igang) return;
+  const d = fri.tick(dt); if (d) { me.x = fri.x; me.y = fri.y; const z = jordAr(me.x, me.y) + EYE; me.z += clamp(z - me.z, -d * .6, d * .6); me.f = me.z - EYE; dirty = true; } indoors(dt);
+}
+$('fri').onclick = () => { friVil = !friVil; store.set('kalo-fri', friVil); if (friVil) friLaas(); else fri.stop(); dirty = true; };
+const hold = async () => { try { vaagen = await navigator.wakeLock?.request('screen'); } catch { vaagen = null; } }; document.addEventListener('visibilitychange', () => { if (!document.hidden && mode === 'ar') hold(); });
 let started = false, devQ = new THREE.Quaternion(), haveQ = false;
 const zee = new THREE.Vector3(0, 0, 1), eul = new THREE.Euler(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), upV = new THREE.Vector3(0, 1, 0), tmp = new THREE.Vector3();
 function onOrient(e) {
@@ -108,40 +138,41 @@ function onOrient(e) {
   eul.set(e.beta * r, e.alpha * r, -e.gamma * r, 'YXZ'); devQ.setFromEuler(eul).multiply(q1).multiply(q0.setFromAxisAngle(zee, -o)); haveQ = true; dirty = true;
 }
 const heading = () => { tmp.set(0, 0, -1).applyQuaternion(devQ); return Math.atan2(-tmp.x, -tmp.z); };
-const arTarget = () => vp.up !== undefined ? vp.look : [0, 0, 5];     // sigt efter tårnet
+const arTarget = () => oppe() ? vp.look : [0, 0, 5];     // sigt efter tårnet
 function place() { const t = arTarget(), h = Math.atan2(-(t[0] - me.x), t[1] - me.y); cal.yaw = h - heading(); started = true; locked = false; adjust(); }
 function adjust() {
   $('adj').hidden = mode !== 'ar' || locked; dirty = true;
   if (mode !== 'ar') return;
-  $('adjtext').textContent = tr(!started ? (vp.up !== undefined ? 'Hold telefonen op mod den modsatte ende af borggården, og tryk på knappen.' : 'Ret kameraet mod tårnruinen, så den står midt i billedet, og tryk på knappen.') : 'Træk det gule omrids hen over tårnruinen. Knib med to fingre, til størrelsen passer. De blå linjer skal følge de lave mure.');
-  $('lock').textContent = tr(started ? 'Lås borgen fast' : vp.up !== undefined ? 'Jeg sigter mod gården' : 'Jeg sigter mod tårnet'); $('reset').hidden = $('fovrow').hidden = !started;
+  $('adjtext').textContent = tr(!started ? (oppe() ? 'Hold telefonen op mod den modsatte ende af borggården, og tryk på knappen.' : 'Ret kameraet mod tårnruinen, så den står midt i billedet, og tryk på knappen.') : 'Træk det gule omrids hen over tårnruinen. Knib med to fingre, til størrelsen passer. De blå linjer skal følge de lave mure.');
+  $('lock').textContent = tr(started ? 'Lås borgen fast' : oppe() ? 'Jeg sigter mod gården' : 'Jeg sigter mod tårnet'); $('reset').hidden = $('fovrow').hidden = !started;
   $('read').textContent = started ? tr('Afstand {a} m · højde {b} m · zoom {c}°', { a: tal(cal.dist, 1), b: tal(cal.up, 1), c: tal(cal.fov, cal.fov % 1 ? 1 : 0) }) : '';
   dirty = true;
 }
-$('lock').onclick = () => { if (!started) { if (haveQ) place(); else $('adjtext').textContent = tr('Telefonen sender ingen bevægelsesdata endnu. Bevæg den lidt, og prøv igen.'); return; } locked = true; tried[vp.id] = { dist: +cal.dist.toFixed(2), up: +cal.up.toFixed(2) }; store.set('kalo-indpasning', tried); store.set('kalo-fov', cal.fov); setSplit(.0); adjust(); };
+$('lock').onclick = () => { if (!started) { if (haveQ) place(); else $('adjtext').textContent = tr('Telefonen sender ingen bevægelsesdata endnu. Bevæg den lidt, og prøv igen.'); return; } locked = true; if (!friStart && !moved) tried[vp.id] = { dist: +cal.dist.toFixed(2), up: +cal.up.toFixed(2) }; store.set('kalo-indpasning', tried); store.set('kalo-fov', cal.fov); setSplit(.0); friLaas(); adjust(); };
 $('again').onclick = () => { locked = false; adjust(); };
 $('reset').onclick = () => { cal.dist = cal.up = 0; cal.fov = 67; $('fov').value = 67; place(); };
 $('fov').value = cal.fov; $('fov').oninput = e => { cal.fov = +e.target.value; adjust(); };
 
 async function startAR() {
   try {
+    window.DeviceMotionEvent?.requestPermission?.().catch(() => {});       // skridt. iPhone spørger kun én gang for begge dele
     if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { if (await DeviceOrientationEvent.requestPermission() !== 'granted') throw new Error('sensor'); }
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('kamera');
     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
-    $('cam').srcObject = stream; $('cam').hidden = false; await $('cam').play(); addEventListener('deviceorientation', onOrient); return true;
+    $('cam').srcObject = stream; $('cam').hidden = false; await $('cam').play(); addEventListener('deviceorientation', onOrient); addEventListener('devicemotion', onMotion); hold(); if (friVil && store.get('kalo-nulpunkt')) startGps(); return true;
   } catch (e) {
     const closed = !isSecureContext || self !== top || !navigator.mediaDevices; $('noarhead').textContent = tr(closed ? 'Kameraet er ikke tilgængeligt her' : 'Siden mangler din tilladelse');
     $('noartext').textContent = tr(closed ? 'Her er der ikke adgang til kamera og bevægelsessensorer. Åbn kaloeslot.dk i Safari på telefonen.' : e.message === 'sensor' ? 'Siden skal have lov til at bruge telefonens bevægelsessensorer. Luk fanen, åbn siden igen, og tryk Tillad.' : 'Kameraet kunne ikke startes. Giv Safari lov til at bruge kameraet for denne side, og prøv igen.');
     stopAR(); $('noar').showModal(); return false;
   }
 }
-function stopAR() { stream?.getTracks().forEach(t => t.stop()); stream = null; $('cam').srcObject = null; $('cam').hidden = true; removeEventListener('deviceorientation', onOrient); haveQ = false; }
+function stopAR() { stream?.getTracks().forEach(t => t.stop()); stream = null; $('cam').srcObject = null; $('cam').hidden = true; removeEventListener('deviceorientation', onOrient); removeEventListener('devicemotion', onMotion); stopGps(); fri.stop(); friStart = false; vaagen?.release?.(); vaagen = null; haveQ = false; }
 
 // ---------- visninger ----------
 async function setMode(m) {
   if (m === 'ar' && mode !== 'ar' && !await startAR()) return;
   if (m !== 'ar') stopAR();
-  mode = m; locked = started = false; keys.clear(); if (m === 'ar') setFly(false, true); goto(vp); adjust(); resize();
+  mode = m; locked = started = false; keys.clear(); if (m === 'ar') setFly(false, true); goto(vp); arValgt = false; adjust(); resize();
 }
 $('kam').onclick = () => { stopTur(); setMode(mode === 'ar' ? 'walk' : 'ar'); }; const pace = r => { run = r; if (flying) setFly(false); }; $('gaa').onclick = () => pace(false); $('lob').onclick = () => pace(true); $('flyv').onclick = () => { if (spil.laast()) return nej(); if (!flying) { if (here) { me.z = 24; pitch = -.5; } else me.z += 6; setFly(true); if (!cmpKept) cmp = false; moved = true; } };
 $('cmp').onclick = () => { cmp = cmpWish = cmpKept = !cmpOn(); if (cmp && (split < .1 || split > .9)) setSplit(.5); dirty = true; };
@@ -275,7 +306,7 @@ function indoors(dt) {
   const t = r ? 1 : 0; if (Math.abs(t - gloom) > .004) { gloom += (t - gloom) * Math.min(1, dt * 3); dirty = true; } else gloom = t;
 }
 function lighting() {
-  const g = mode === 'walk' ? gloom : 0, ude = 1.5 * (1 - .24 * frost) * Math.pow(4.4, mode === 'walk' ? night : 0), e = ude * Math.pow(seen / ude, g);                    // e: øjets tilvænning
+  const g = mode === 'walk' || fri.igang ? gloom : 0, ude = 1.5 * (1 - .24 * frost) * Math.pow(4.4, mode === 'walk' ? night : 0), e = ude * Math.pow(seen / ude, g);                    // e: øjets tilvænning
   sun.intensity = 4.4 * (1 - .42 * frost) * Math.pow(.17 / 4.4, night * night * (3 - 2 * night)) * (1 - .78 * g);           // solpletter indendørs må ikke brænde ud
   gl.toneMappingExposure = e; shared.uExp.value = 1 + g * .35; shared.uMin.value.setRGB(.062, .060, .056).multiplyScalar(1.5 / e * (1 + g * 2.2) * (1 - .55 * night));
   lamp.intensity = g * 7 / e * (1 - .6 * night); lamp.position.copy(hoved); lamp.position.y -= .3;
@@ -336,13 +367,13 @@ addEventListener('resize', resize); screen.orientation?.addEventListener?.('chan
 function arFov() { const v = $('cam'), vw = v.videoWidth || 1920, vh = v.videoHeight || 1080, s = Math.max(innerWidth / vw, innerHeight / vh), f = Math.max(vw, vh) * s / 2 / Math.tan(cal.fov * Math.PI / 360); return 2 * Math.atan(innerHeight / 2 / f) * 180 / Math.PI; }
 function pose() {
   if (mode === 'ar') {
-    const t = arTarget(), dx = t[0] - me.x, dy = t[1] - me.y, L = Math.hypot(dx, dy) || 1, z = vp.up !== undefined ? vp.upToday + EYE : me.z;
+    const t = arTarget(), dx = t[0] - me.x, dy = t[1] - me.y, L = Math.hypot(dx, dy) || 1, z = oppe() ? vp.upToday + EYE : me.z;
     cam.position.copy(K.V3(me.x + dx / L * cal.dist, me.y + dy / L * cal.dist, z + cal.up)); cam.quaternion.setFromAxisAngle(upV, cal.yaw).multiply(devQ); cam.fov = arFov();
   } else { cam.position.copy(K.V3(me.x, me.y, me.z)); cam.rotation.set(pitch, yaw, roll); cam.fov = (innerWidth < innerHeight ? 78 : 58) + zoom; }
   cam.updateProjectionMatrix(); hoved.copy(cam.position);
 }
 function scene_(old) {                                      // hvad der er fremme i billedet. old: i dag
-  const ar = mode === 'ar'; const da = !old && !ar, y5 = aar === 1500, y4 = aar === 1400, y3 = aar === 1313; castle.body.visible = !old && !y3; borg13.visible = !old && y3; flame.visible = !old && !ar && mode === 'walk'; castle.tower.visible = !old && !y3 && !(ar && vp.up !== undefined); castle.yard.visible = da && !y3; gods.visible = da; liv.visible = folk.visible = da && !y3; gods15.visible = liv15.visible = folk15.visible = da && y5; gods14.visible = folk14.visible = da && y4; gods13.visible = folk13.visible = da && y3; skriver.visible = !old && (y5 || falskSkriver) && !(ar && !locked); istap.forEach((m, i) => { m.visible = da && frost > .4 && [!y3, y5, y4, y3][i]; }); sne.visible = !ar && frost > .02 && !here; sten.visible = old && !ar; fakkel.visible = skaer.visible = !old && !ar && night > .02; ruin.visible = bridgeNow.visible = old && !ar; bridge.visible = da && !y3; for (const y in lands) lands[y].visible = !ar && +y === (old ? 1500 : aar); sky.visible = !ar; outline.visible = ar && !locked && started;
+  const ar = mode === 'ar'; const da = !old && !ar, y5 = aar === 1500, y4 = aar === 1400, y3 = aar === 1313; castle.body.visible = !old && !y3; borg13.visible = !old && y3; flame.visible = !old && !ar && mode === 'walk'; castle.tower.visible = !old && !y3 && !(ar && (oppe() || iTaarn(here))); castle.yard.visible = da && !y3; gods.visible = da; liv.visible = folk.visible = da && !y3; gods15.visible = liv15.visible = folk15.visible = da && y5; gods14.visible = folk14.visible = da && y4; gods13.visible = folk13.visible = da && y3; skriver.visible = !old && (y5 || falskSkriver) && !(ar && !locked); istap.forEach((m, i) => { m.visible = da && frost > .4 && [!y3, y5, y4, y3][i]; }); sne.visible = !ar && frost > .02 && !here; sten.visible = old && !ar; fakkel.visible = skaer.visible = !old && !ar && night > .02; ruin.visible = bridgeNow.visible = old && !ar; bridge.visible = da && !y3; for (const y in lands) lands[y].visible = !ar && +y === (old ? 1500 : aar); sky.visible = !ar; outline.visible = ar && !locked && started;
   if (ar && !locked) castle.body.visible = castle.tower.visible = borg13.visible = false;
   flok.let = quality === 'let'; flok.syn({ x: hoved.x, y: -hoved.z, z: hoved.y }, vr?.aktiv ? 14 : 0); stilSkilte(old); skilte.visible = !ar || locked; ged.g.visible = ged.klar && !old && !ar; scene.userData.spil?.(da);
 }
@@ -367,7 +398,7 @@ function frame(now) {
     const close = frost > 0 || Math.hypot(me.x - 30, me.y + 50) < 330 && !(cmpOn() && split > .98); if ((alive && close || night > 0) && (quality === 'fuld' || now - flick2 > 31)) { flick2 = now; shared.uTime.value = now / 1000; if (alive && close) { folk.userData.tick(now / 1000, me); ged.tick(now / 1000, me); } if (night > 0) { const f = .95 + .07 * Math.sin(now * .011) * Math.sin(now * .0043 + 1); shared.uFire.value.setRGB(f, f * .27, f * .05); } dirty = true; }
     follow(); if (!tur) spil.tick(now / 1000, me);
   }
-  chrome(); if (dirty) { dirty = false; pose(); lighting(); gl.setScissorTest(false); gl.setClearColor(0, 0); gl.clear(); const x = mode === 'ar' || cmpOn() ? split * innerWidth : 0;
+  friTick(dt); chrome(); if (dirty) { dirty = false; pose(); lighting(); gl.setScissorTest(false); gl.setClearColor(0, 0); gl.clear(); const x = mode === 'ar' || cmpOn() ? split * innerWidth : 0;
     if (mode === 'ar') draw(false, locked ? x : 0, innerWidth); else { if (x > 0) draw(true, 0, x); draw(false, x, innerWidth); } window.moveDot(); }
   requestAnimationFrame(frame);
 }
@@ -411,4 +442,4 @@ const gaaVR = () => vr.begynd().catch(e => { console.warn('vr', e); $('noarhead'
 vr.findes().then(v => { $('vr').hidden = $('velk-vr').hidden = !v; if (v) matsFor('let'); }); $('vr').onclick = $('velk-vr').onclick = gaaVR;
 vedSprog(() => { spil.tekst(); shown = ''; chrome(); dusk(); titler(); menuTekst(); kortTekst(); adjust(); guide.tegn(); if (tur) $('tur-navn').textContent = tr(turNu()[tur.i][0]); dirty = true; });
 flok.hent().then(() => { for (const k in maps) { maps[k].dispose(); delete maps[k]; } sun.shadow.map = null; saetHoejde(); dirty = true; }, e => console.warn('figurer', e));
-window.kalo = { vr, musik, flok, STANDERE, parts: { borg13, gods13, borg: castle.body, taarn: castle.tower, gaard: castle.yard, bro: bridge, bronu: bridgeNow, ruin, land: lands[1500], skriver, gods, gods15, gods14, liv, liv15, sten }, lands, folk: [folk, folk15, folk14, folk13], setAar, setFrost: v => { frost = frostWish = v; dusk(); }, solid: () => solid, fakler: torches, tur: (i, s) => startTur(i).then(() => { tur.t = s; tur.play = false; ride(0); }), setNight: v => { nightWish = v; night = v; dusk(); }, setAlive, cmpOff: () => { cmp = cmpWish = false; dirty = true; }, setBrick, setQuality, quality: () => quality, fps: () => fps, info: gl.info, ildsteder: K.lights, me, cal, goto: id => goto(K.VIEWPOINTS.find(v => v.id === id)), state: () => ({ mode, cmp: cmpOn(), navn: whereAmI(), split, yaw, pitch, flying, run, locked, started }), look: (y, p) => { yaw = y; pitch = p; dirty = true; }, blocked, support, stand, get rooms() { return rooms; }, get aar() { return aar; }, roomAt, exposure: () => gl.toneMappingExposure, skilte: STANDERE, ramt, visSkilt, cam, gotoRoom, ged, gedRamt, visGed, guide, spil };
+window.kalo = { vr, fri, musik, flok, STANDERE, parts: { borg13, gods13, borg: castle.body, taarn: castle.tower, gaard: castle.yard, bro: bridge, bronu: bridgeNow, ruin, land: lands[1500], skriver, gods, gods15, gods14, liv, liv15, sten }, lands, folk: [folk, folk15, folk14, folk13], setAar, setFrost: v => { frost = frostWish = v; dusk(); }, solid: () => solid, fakler: torches, tur: (i, s) => startTur(i).then(() => { tur.t = s; tur.play = false; ride(0); }), setNight: v => { nightWish = v; night = v; dusk(); }, setAlive, cmpOff: () => { cmp = cmpWish = false; dirty = true; }, setBrick, setQuality, quality: () => quality, fps: () => fps, info: gl.info, ildsteder: K.lights, me, cal, goto: id => goto(K.VIEWPOINTS.find(v => v.id === id)), state: () => ({ mode, cmp: cmpOn(), navn: whereAmI(), split, yaw, pitch, flying, run, locked, started }), look: (y, p) => { yaw = y; pitch = p; dirty = true; }, blocked, support, stand, get rooms() { return rooms; }, get aar() { return aar; }, roomAt, exposure: () => gl.toneMappingExposure, skilte: STANDERE, ramt, visSkilt, cam, gotoRoom, ged, gedRamt, visGed, guide, spil };

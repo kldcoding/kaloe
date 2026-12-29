@@ -12,7 +12,7 @@ const TRIN = t => [
   { mål: ['visning'], navn: 'Menu', tekst: t.lille ? 'Resten af knapperne ligger her. Vi åbner menuen og ser på dem.' : 'Her kan du vælge en lettere udgave, hvis billedet hakker, skjule folkene med gul kant og læse mere om styringen.' },
   { mål: ['spilknap'], menu: true, navn: 'Spil', tekst: 'Fem spil for børn fra 4 til 15 år. Find geden, saml mønter, planlæg en flugt, forsvar borgen, eller afslør en falskner.' },
   { mål: ['aarvalg'], menu: true, navn: 'Tre årstal', tekst: 'Se den første borg fra 1313, eller se borgen i 1400-tallet og omkring 1500.' },
-  { mål: ['kam'], menu: true, navn: 'Kamera', tekst: 'Til dig, der står på Kalø med telefonen. Borgen bliver lagt oven på det, kameraet ser.' },
+  { mål: ['kam'], menu: true, navn: 'Kamera', tekst: 'Til dig, der står på Kalø med telefonen. Borgen bliver lagt oven på det, kameraet ser. Du kan gå frit rundt imens. Din placering bliver på telefonen.' },
   { mål: ['turknap'], menu: true, navn: 'Flyveture', tekst: 'Fem ture, der flyver af sig selv rundt om og ind i borgen. Bare læn dig tilbage.' },
   { mål: ['nat', 'vinter'], menu: true, hver: true, navn: 'Nat og vinter', tekst: 'Tænd faklerne, eller læg sne og is over det hele. Tryk igen for at skifte tilbage.' },
   { mål: t.lille ? ['mu-til', 'mu-fra'] : ['musik'], menu: true, hver: true, navn: 'Musik', tekst: 'Tænd for melodier fra borgens tid. De skifter, når du vælger et andet årstal.' },
