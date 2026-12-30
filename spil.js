@@ -5,6 +5,7 @@ import { spilAndrea } from './spil_andrea.js';
 import { spilFlugt } from './spil_flugt.js';
 import { spilBelejring } from './spil_belejring.js';
 import { spilFalsk } from './spil_falsk.js';
+import { maal } from './maal.js';
 import { lavFind } from './spilvej.js';
 const $ = id => document.getElementById(id);
 export const mk = (t, kl, tekst) => { const e = document.createElement(t); if (kl) e.className = kl; if (tekst !== undefined) e.textContent = tekst; return e; };
@@ -13,10 +14,10 @@ export const l = (s, kl = '') => mk('p', 'l ' + kl, s), fakta = s => mk('p', 'fa
 export const liste = (a, kl = 'l') => { const u = mk('ul'); a.forEach(t => u.append(mk('li', kl, t))); return u; };
 
 export function lavSpil(A) {
-  const d = $('spil'), ind = $('spil-ind'), bar = $('spilbar'), g = A.gruppe; let nu = null, S = null, side = null, gemtAar = 0, slukFyr = null, lydk = null;
+  const d = $('spil'), ind = $('spil-ind'), bar = $('spilbar'), g = A.gruppe; let nu = null, S = null, side = null, gemtAar = 0, varSlut = false, slukFyr = null, lydk = null;
   const C = {                                                 // det, et spil får at arbejde med
     A, g, get S() { return S; }, get igang() { return !!nu; }, get aabent() { return d.open; }, ude: () => S.sted === 'ude', hjemme: () => !!S && S.sted !== 'ude',
-    gem: () => A.store.set('kalo-spil-' + nu.id, S), tegn: () => A.tegn(), bar: () => tegnBar(), vis: f => vis(f), luk: () => luk(), kort: (...a) => kort(...a), stop: () => stop(), gaa: n => A.gaa(typeof n === 'string' ? A.sted(n) : n), ind,
+    gem: () => { if (S.slut && !varSlut) { varSlut = true; maal('spil-' + nu.id + '-gennemfoert', 'Spil: ' + nu.navn + ', gennemført'); } A.store.set('kalo-spil-' + nu.id, S); }, tegn: () => A.tegn(), bar: () => tegnBar(), vis: f => vis(f), luk: () => luk(), kort: (...a) => kort(...a), stop: () => stop(), gaa: n => A.gaa(typeof n === 'string' ? A.sted(n) : n), ind,
     pling(toner = [988, 1319], type = 'triangle') { if (S && S.lyd === false) return; try { lydk ??= new (window.AudioContext || window.webkitAudioContext)(); lydk.resume(); toner.forEach((f, i) => { const o = lydk.createOscillator(), v = lydk.createGain(), t = lydk.currentTime + i * .09; o.type = type; o.frequency.value = f; v.gain.setValueAtTime(.18, t); v.gain.exponentialRampToValueAtTime(.001, t + .45); o.connect(v).connect(lydk.destination); o.start(t); o.stop(t + .5); }); } catch { /* uden lyd */ } },
     maeh() { if (S && S.lyd === false) return; try { lydk ??= new (window.AudioContext || window.webkitAudioContext)(); lydk.resume(); const o = lydk.createOscillator(), v = lydk.createGain(), m = lydk.createOscillator(), mg = lydk.createGain(), b = lydk.createBiquadFilter(), t = lydk.currentTime; o.type = 'sawtooth'; o.frequency.setValueAtTime(430, t); o.frequency.linearRampToValueAtTime(330, t + .9); m.frequency.value = 9; mg.gain.value = 38; m.connect(mg).connect(o.frequency); b.type = 'bandpass'; b.frequency.value = 1050; b.Q.value = 1.4; v.gain.setValueAtTime(.001, t); v.gain.linearRampToValueAtTime(.3, t + .08); v.gain.setValueAtTime(.26, t + .6); v.gain.exponentialRampToValueAtTime(.001, t + .95); o.connect(b).connect(v).connect(lydk.destination); o.start(t); m.start(t); o.stop(t + 1); m.stop(t + 1); } catch { /* uden lyd */ } },
     fest() { $('fyr').hidden = false; slukFyr?.(); slukFyr = A.fyr($('fyr')); setTimeout(slukFest, 9000); }, laes: () => laes(),
@@ -36,7 +37,7 @@ export function lavSpil(A) {
   const luk = () => { tavs(); side = null; if (d.open) d.close(); }, vis = f => { side = f; f(); if (!d.open) { A.stopTaster(); d.showModal(); } tegnBar(); const b = ind.querySelector('.go,.svar'); b?.focus({ preventScroll: true }); if (document.activeElement === b) b?.classList.add('stille'); if (nu?.taler) laes(); };
   const hent = s => { const o = A.store.get('kalo-spil-' + s.id); return o?.v === s.v ? o : null; };
   function vaelg() {                                           // spillekassen
-    const r = mk('div', 'spilliste'); for (const s of SPIL) { const o = hent(s), b = mk('button', 'spilkort'); b.type = 'button'; b.append(mk('i', '', tr(s.alder)), mk('b', '', tr(s.navn)), mk('span', '', tr(s.kort))); if (o) b.append(mk('small', '', o.slut ? tr('Gennemført') : tr('I gang'))); b.onclick = () => vis(() => forside(s)); r.append(b); }
+    const r = mk('div', 'spilliste'); for (const s of SPIL) { const o = hent(s), b = mk('button', 'spilkort'); b.type = 'button'; b.append(mk('i', '', tr(s.alder)), mk('b', '', tr(s.navn)), mk('span', '', tr(s.kort))); if (o) b.append(mk('small', '', o.slut ? tr('Gennemført') : tr('I gang'))); b.onclick = () => { maal('spil-' + s.id + '-set', 'Spil: ' + s.navn + ', åbnet'); vis(() => forside(s)); }; r.append(b); }
     kort(tr('Vælg et spil'), r, fakta(tr('Spillene gemmer kun på denne telefon eller computer.')), raekke(knap(tr('Luk'), luk, 'tool')));
   }
   function forside(s) {
@@ -47,7 +48,7 @@ export function lavSpil(A) {
   function pause() { const s = nu; kort(tr('Vil I stoppe?'), l(tr('Spillet bliver gemt, så I kan fortsætte en anden gang.')), raekke(knap(tr('Spil videre'), luk), knap(tr('Gem og stop'), stop, 'svar')), raekke(knap(tr('Slet spillet, og stop'), () => vis(slet), 'tool'), C.lydknap())); }
   function slet() { kort(tr('Slet spillet?'), l(tr('Så begynder I forfra næste gang.')), raekke(knap(tr('Nej, gå tilbage'), () => vis(pause)), knap(tr('Ja, slet'), () => { const id = nu.id; stop(); A.store.set('kalo-spil-' + id, null); }, 'svar'))); }
   // ---------- start, fortsæt og stop
-  function begynd(s, o) { gemtAar = A.aar(); nu = s; S = o; document.body.classList.add('spiller'); document.body.dataset.spil = s.id; document.body.classList.toggle('hjemmespil', C.hjemme()); A.begynd(s.aar); C.gem(); s.begynd?.(); knapTekst(); tegnBar(); }
+  function begynd(s, o) { varSlut = !!o.slut; if (!o.slut) { maal('spil-' + s.id + '-startet', 'Spil: ' + s.navn + ', startet'); maal('spil-sted-' + (o.sted === 'ude' ? 'kaloe' : 'hjemme'), 'Spil: ' + (o.sted === 'ude' ? 'på Kalø' : 'hjemme eller i skole')); } gemtAar = A.aar(); nu = s; S = o; document.body.classList.add('spiller'); document.body.dataset.spil = s.id; document.body.classList.toggle('hjemmespil', C.hjemme()); A.begynd(s.aar); C.gem(); s.begynd?.(); knapTekst(); tegnBar(); }
   function stop() { if (!nu) return; const s = nu; find.slip(); C.gem(); s.stop?.(); nu = null; S = null; luk(); slukFest(); document.body.classList.remove('spiller', 'hjemmespil'); delete document.body.dataset.spil; A.stoppet(gemtAar); knapTekst(); tegnBar(); }
   const knapTekst = () => { $('spilknap').lastElementChild.textContent = tr(nu ? 'Stop spil' : 'Spil'); $('spilknap').setAttribute('aria-pressed', !!nu); };
   function tegnBar() {                                         // s.bar(): { point, status, knap: [tekst, funktion], bog }

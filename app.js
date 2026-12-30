@@ -7,6 +7,7 @@ import { Flok } from './figurer.js';
 import { buildMenved } from './borg1313.js';
 import { buildGed, fyrvaerkeri } from './ged.js';
 import { tr, tal, sprog, medLinks, vedSprog, saetSprog, mangler } from './sprog.js';
+import { maal } from './maal.js';
 import { aabning } from './aabning.js';
 import { lavHjaelp } from './hjaelp.js';
 import { lavFoto } from './foto.js';
@@ -113,7 +114,7 @@ $('skift').onclick = () => { const lob = !flying && run; (flying || lob && spil.
 const TIDER = ['idag', 1313, 1400, 1500], tidTegnet = { i: -1 }; let skifter = false;
 function tegnTid() { const i = TIDER.indexOf(tidNu()); if (tidTegnet.i === i) return; tidTegnet.i = i; $('tid-prik').style.left = 12.5 + i * 25 + '%'; TIDER.forEach((y, n) => $('aar' + y).setAttribute('aria-pressed', n === i)); }
 async function tidTil(y) {                                     // borgen skifter for øjnene af én: det gamle billede tørres væk fra den ene side
-  if (y === tidNu() || skifter || spil.igang || glid || drone) return; skifter = true; const ny = TIDER.indexOf(y), gl_ = TIDER.indexOf(tidNu()); hjaelp?.gjort('tid');
+  if (y === tidNu() || skifter || spil.igang || glid || drone) return; skifter = true; maal('tidslinje-' + y, 'Tidslinje: ' + (y === 'idag' ? 'I dag' : y)); const ny = TIDER.indexOf(y), gl_ = TIDER.indexOf(tidNu()); hjaelp?.gjort('tid');
   try {
     if (y !== 'idag' && !lys.klar(y)) { besked(tr('Henter {x} …', { x: y })); await lys.hent(y); besked(''); }
     toer(() => { if (y === 'idag') { const v = kanIdag(); idag = true; vedLag && saetVed(false); if (!v) { besked(tr('Rummet findes ikke mere. Her er borggården i dag.')); goto(K.VIEWPOINTS.find(v => v.id === 'gaard')); idag = true; } } else { idag = false; if (y !== aar) setAar(y); } dirty = true; }, ny > gl_ ? 1 : -1);
@@ -211,7 +212,7 @@ function adjust() {
   $('read').textContent = started ? tr('Afstand {a} m · højde {b} m · zoom {c}°', { a: tal(cal.dist, 1), b: tal(cal.up, 1), c: tal(cal.fov, cal.fov % 1 ? 1 : 0) }) : '';
   dirty = true;
 }
-$('lock').onclick = () => { if (!started) { if (haveQ) place(); else $('adjtext').textContent = tr('Telefonen sender ingen bevægelsesdata endnu. Bevæg den lidt, og prøv igen.'); return; } locked = true; if (!friStart && !moved) tried[vp.id] = { dist: +cal.dist.toFixed(2), up: +cal.up.toFixed(2) }; store.set('kalo-indpasning', tried); store.set('kalo-fov', cal.fov); setSplit(.0); friLaas(); adjust(); };
+$('lock').onclick = () => { if (!started) { if (haveQ) place(); else $('adjtext').textContent = tr('Telefonen sender ingen bevægelsesdata endnu. Bevæg den lidt, og prøv igen.'); return; } locked = true; maal('kamera-laast', 'Kamera: borgen låst fast'); if (!friStart && !moved) tried[vp.id] = { dist: +cal.dist.toFixed(2), up: +cal.up.toFixed(2) }; store.set('kalo-indpasning', tried); store.set('kalo-fov', cal.fov); setSplit(.0); friLaas(); adjust(); };
 $('again').onclick = () => { locked = false; adjust(); };
 $('reset').onclick = () => { cal.dist = cal.up = 0; cal.fov = 67; $('fov').value = 67; place(); };
 $('fov').value = cal.fov; $('fov').oninput = e => { cal.fov = +e.target.value; adjust(); };
@@ -222,8 +223,8 @@ async function startAR() {
     if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { if (await DeviceOrientationEvent.requestPermission() !== 'granted') throw new Error('sensor'); }
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('kamera');
     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
-    $('cam').srcObject = stream; $('cam').hidden = false; await $('cam').play(); addEventListener('deviceorientation', onOrient); addEventListener('devicemotion', onMotion); hold(); if (friVil && store.get('kalo-nulpunkt')) startGps(); store.set('kalo-kamera', true); return true;
-  } catch (e) {
+    $('cam').srcObject = stream; $('cam').hidden = false; await $('cam').play(); addEventListener('deviceorientation', onOrient); addEventListener('devicemotion', onMotion); hold(); if (friVil && store.get('kalo-nulpunkt')) startGps(); store.set('kalo-kamera', true); maal('kamera-i-gang', 'Kamera: gik i gang'); return true;
+  } catch (e) { maal('kamera-fejl-' + (e.message === 'sensor' ? 'bevaegelse' : 'kamera'), 'Kamera: fik ikke lov (' + (e.message === 'sensor' ? 'bevægelse' : 'kamera') + ')');
     const closed = !isSecureContext || self !== top || !navigator.mediaDevices; $('noarhead').textContent = tr(closed ? 'Kameraet er ikke tilgængeligt her' : 'Siden mangler din tilladelse');
     $('noartext').textContent = tr(closed ? 'Her er der ikke adgang til kamera og bevægelsessensorer. Åbn kaloeslot.dk i Safari på telefonen.' : e.message === 'sensor' ? 'Siden skal have lov til at bruge telefonens bevægelsessensorer. Luk fanen, åbn siden igen, og tryk Tillad.' : 'Kameraet kunne ikke startes. Giv Safari lov til at bruge kameraet for denne side, og prøv igen.');
     stopAR(); $('noar').showModal(); return false;
@@ -286,7 +287,7 @@ function walk(dt) {
   const v = (flying ? (16 + Math.max(0, me.z) * .35) * (keys.has('run') ? 2.4 : 1) : run || keys.has('run') ? (here ? 6 : 10) : 3.2) * dt, sn = Math.sin(yaw), cs = Math.cos(yaw), dx = (-sn * f + cs * s) * v, dy = (cs * f + sn * s) * v;
   if (flying) { me.x = clamp(me.x + dx, -1900, 1900); me.y = clamp(me.y + dy, -1900, 1900); me.z = clamp(me.z + (f * Math.sin(pitch) + (has('up') - has('down'))) * v, Math.max(jord(me.x, me.y), K.SEA) + 1.2, 260); }
   else { const st = Math.max(1, Math.ceil(v / .25)); for (let i = 0; i < st; i++) { if (!blocked(me.x + dx / st, me.y, me.f)) me.x += dx / st; if (!blocked(me.x, me.y + dy / st, me.f)) me.y += dy / st; const h = support(me.x, me.y, me.f); me.f = Math.max(h, me.f - Math.max(.25, dt * 5 / st)); } const g = me.f + EYE + lift; me.z += (g - me.z) * Math.min(1, dt * 9); if (Math.abs(g - me.z) > .005) dirty = true; }
-  if (f || s || has('up') || has('down')) { dirty = true; if (f || s) hjaelp?.gjort('gaa'); if (!moved) { moved = true; lift = 0; if (!cmpKept) cmp = false; } }
+  if (f || s || has('up') || has('down')) { dirty = true; if (f || s) { hjaelp?.gjort('gaa'); maal('gik-selv', 'Gik selv rundt'); } if (!moved) { moved = true; lift = 0; if (!cmpKept) cmp = false; } }
   if (idag && !kanIdag()) { besked(tr('Her er intet tilbage i dag. Du ser borgen, som den kan have været.')); ton(() => { idag = false; dirty = true; }); }
 }
 { const el = $('stick'), nub = el.firstElementChild, set = (x, y) => { stick.x = x; stick.y = y; nub.style.transform = `translate(${x * 38}px,${y * 38}px)`; };
@@ -295,7 +296,7 @@ function walk(dt) {
 
 // ---------- vælg sted ----------
 const GROUPS = lavGrupper(alle.rooms), PLACES = GROUPS.flatMap(g => g[1]), isView = p => K.VIEWPOINTS.includes(p), nej = () => spil.sig(tr('I spillet skal I selv gå derhen')), btn = new Map(), oversaet = [];
-const pick = (p, saa) => { if ($('steder').open) $('steder').close(); if (spil.laast()) return nej(); const stil = () => p.at && !p.q ? goto(p) : gotoRoom(p); mode === 'ar' ? stil() : rejs(stil, !!p.q, saa, navn(p)); };
+const pick = (p, saa) => { if ($('steder').open) $('steder').close(); if (spil.laast()) return nej(); maal('sted-' + slug(p.name), 'Sted: ' + p.name); const stil = () => p.at && !p.q ? goto(p) : gotoRoom(p); mode === 'ar' ? stil() : rejs(stil, !!p.q, saa, navn(p)); };
 for (const [title, list] of GROUPS) { const g = document.createElement('section'), t = document.createElement('h3'), d = document.createElement('div'); g.className = 'gruppe'; d.className = 'kortgitter'; oversaet.push([t, title]); g.append(t, d); $('liste').append(g);
   for (const p of list) { const b = document.createElement('button'), i = document.createElement('img'), n = document.createElement('b'), s = document.createElement('span'); b.className = 'stedkort'; i.alt = ''; i.loading = 'lazy'; i.width = 320; i.height = 200; b.append(i, n, s); oversaet.push([n, p], [s, LINJE[p.name] ?? '']); b.onclick = () => pick(p); d.append(b); btn.set(p, b); } }
 const current = () => mode === 'ar' ? vp : here ?? (moved ? null : spot);
@@ -348,7 +349,7 @@ $('side-knap').onclick = () => { $('vis').close(); $('side').showModal(); $('sid
 $('ged-luk').onclick = () => $('gedboks').close(); $('gedboks').addEventListener('close', () => { slukFyr?.(); slukFyr = null; $('fyr').hidden = true; ged.hvil = 0; ged.til = 26; ged.flugt = 9; ged.hop = 0; if (tur && !tur.done) tur.play = true; });
 const VEDFARVE = { 'Det ved vi': '#1d7f72', 'Det er gæt': 'repeating-linear-gradient(135deg,#efe9dc 0 3px,#b9afa0 3px 5px)' };
 function visSkilt(s) {
-  hjaelp?.gjort('person');
+  hjaelp?.gjort('person'); maal('person-' + slug(s.navn), 'Person: ' + s.navn);
   $('skilt-navn').textContent = tr(s.navn); $('skilt-hvad').textContent = tr(s.hvad); $('skilt-dele').replaceChildren(...[['Det ved vi', s.ved], ['Det er gæt', s.gaet], ['I dag', s.idag]].filter(d => d[1]).flatMap(([h, t]) => { const a = document.createElement('h3'), b = document.createElement('p'); if (VEDFARVE[h]) { const i = document.createElement('i'); i.style.background = VEDFARVE[h]; a.append(i); } a.append(tr(h)); b.textContent = tr(t); return [a, b]; })); $('skilt-kilde').innerHTML = medLinks(tr('Kilder: {x}', { x: s.k.map(k => tr(k, null, true)).join('; ') })); keys.clear(); if (tur) tur.play = false; $('skilt').showModal(); $('skilt').scrollTop = 0;
 }
 $('skilt-luk').onclick = () => $('skilt').close(); $('skilt-ved').onclick = () => { $('skilt').close(); if (!vedLag) ton(() => saetVed(true)); }; $('skilt').addEventListener('close', () => { if (tur && !tur.done) tur.play = true; }); $('mere').onclick = () => { const s = taet(); if (s) visSkilt(s); };
@@ -397,7 +398,7 @@ const turnavne = () => aar !== 1400 ? turNu() : TURE.map(([n, x]) => [n, x.repla
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const turfil = {}, hentTure = async () => { const y = aar; ture = turfil[y] ??= await (await fetch(`./ture${y}.json`)).json(); };
 async function openTure() { if (mode === 'ar') await setMode('walk'); await hentTure(); $('turliste').replaceChildren(); if (true) turnavne().forEach(([n, x], i) => { const b = document.createElement('button'); for (const [e, v] of [['i', i + 1], ['b', tr(n)], ['small', mmss(ture[i].n / 10)], ['span', tr(x)]]) { const q = document.createElement(e); q.textContent = v; b.append(q); } b.onclick = () => { $('ture').close(); startTur(i); }; $('turliste').append(b); }); keys.clear(); if (tur) tur.play = false; $('ture').showModal(); }
-async function startTur(i) { await hentTure(); idag = false; glid = null; if (drone) slutDrone(); tur = { i, d: ture[i], t: 0, play: true }; flying = true; moved = true; here = undefined; lift = 0; glance = [0, 0]; document.body.classList.add('tur'); $('rejse').hidden = false; $('tur-navn').textContent = tr(turNu()[i][0]); ride(0); seen = 3; gloom = 0; dirty = true; }
+async function startTur(i) { await hentTure(); maal('flyvetur-' + (i + 1), 'Flyvetur ' + (i + 1)); idag = false; glid = null; if (drone) slutDrone(); tur = { i, d: ture[i], t: 0, play: true }; flying = true; moved = true; here = undefined; lift = 0; glance = [0, 0]; document.body.classList.add('tur'); $('rejse').hidden = false; $('tur-navn').textContent = tr(turNu()[i][0]); ride(0); seen = 3; gloom = 0; dirty = true; }
 function stopTur() { if (!tur) return; tur = null; roll = zoom = 0; document.body.classList.remove('tur'); $('rejse').hidden = true; if (me.z - K.ground(me.x, me.y) < 9 || here) { me.z = me.f + EYE; setFly(false); } else flying = true; here = undefined; dirty = true; }
 function ride(dt) {                                          // Catmull-Rom mellem ti punkter i sekundet, så bevægelsen er blød ved enhver billedhastighed
   const { d } = tur; if (tur.play) { tur.t += dt; if (tur.t >= (d.n - 1) / 10) { tur.t = (d.n - 1) / 10; tur.play = false; tur.done = true; } } const s = tur.t * 10, k = Math.min(d.n - 2, Math.floor(s)), u = s - k, at = (c, j) => d[c][clamp(j, 0, d.n - 1)], cr = c => { const a = at(c, k - 1), b = at(c, k), e = at(c, k + 1), f = at(c, k + 2); return .5 * (2 * b + (e - a) * u + (2 * a - 5 * b + 4 * e - f) * u * u + (3 * b - a - 3 * e + f) * u * u * u); };
@@ -529,7 +530,7 @@ vr = lavVR({
   fandtGed: () => { fundet++; store.set('kalo-ged', fundet); ged.hop = 3; ged.hvil = Math.max(ged.hvil, 3); },
   status: () => ({ aar, nat: nightWish > .5, vinter: frostWish > .5, musik: musik.til }), steder: () => PLACES.filter(nuFindes).map(p => ({ navn: navn(p), p })), aar: y => { if (y !== aar) { spot = null; moved = true; setAar(y); vrHen = true; } }, nat: () => $('nat').click(), vinter: () => $('vinter').click(), musik: () => musik.skift(), gaa: p => pick(p),
 });
-const gaaVR = () => vr.begynd().catch(e => { console.warn('vr', e); $('noarhead').textContent = tr('VR kunne ikke startes'); $('noartext').textContent = tr('Prøv at genindlæse siden i brillernes browser, og giv den lov til at bruge VR.'); $('noar').showModal(); });
+const gaaVR = () => vr.begynd().then(() => maal('vr', 'VR startet')).catch(e => { console.warn('vr', e); $('noarhead').textContent = tr('VR kunne ikke startes'); $('noartext').textContent = tr('Prøv at genindlæse siden i brillernes browser, og giv den lov til at bruge VR.'); $('noar').showModal(); });
 vr.findes().then(v => { $('vr').hidden = $('velk-vr').hidden = !v; if (v) matsFor('let'); }); $('vr').onclick = $('velk-vr').onclick = gaaVR;
 vedSprog(() => { spil.tekst(); shown = ''; chrome(); dusk(); titler(); menuTekst(); kortTekst(); adjust(); hjaelp.tegn(); pauseTekst(); offline.tegn(); gpsVist = ''; if (tur) $('tur-navn').textContent = tr(turNu()[tur.i][0]); dirty = true; });
 // resten hentes, mens man ser på: først folkene, så de store billeder (hvis telefonen kan følge med), og til sidst lyset til de andre årstal

@@ -1,5 +1,6 @@
 // Den fortalte rundtur: fem af borgens folk fortæller, og kameraet flyver selv fra den ene til den næste. Tekst og tider ligger i tale/tale.json, stemmerne i tale/<sprog>/. Kan stemmen ikke afspilles, kører underteksterne videre alene.
 import { tr, sprog, vedSprog } from './sprog.js';
+import { maal } from './maal.js';
 const $ = id => document.getElementById(id), HVEM = ['Broen', 'Smedjen', 'Bageriet', 'Den store sal', 'Udkigsposten'];
 export function lavRundtur({ store, plads, rejs, begynd, slut, musik }) {
   let data = null, n = 0, t = 0, igang = false, spiller = false, fremme = false, lyd = store.get('kalo-stemme') ?? true, a = null, talt = false, vist = '', gammel = '';
@@ -9,8 +10,8 @@ export function lavRundtur({ store, plads, rejs, begynd, slut, musik }) {
   function tegn() {
     if (!igang) return; $('fort-navn').textContent = S().navn; $('fort-tal').textContent = tr('{a} af {b}', { a: n + 1, b: HVEM.length }); $('fort-pause').textContent = tr(spiller ? 'Pause' : 'Fortsæt'); $('fort-lyd').textContent = tr(lyd ? 'Stemme: til' : 'Stemme: fra'); $('fort-lyd').setAttribute('aria-pressed', lyd); $('fort-naeste').hidden = n === HVEM.length - 1; vist = '';
   }
-  function hen(i) { n = i; t = 0; fremme = false; ti(); if (lyd) lydfil(); $('fort-tekst').textContent = ''; tegn(); rejs(plads(HVEM[n]), () => { fremme = true; tal(); }); }
-  function stop(faerdig) { if (!igang) return; igang = false; ti(); $('fortael').hidden = true; document.body.classList.remove('fortaeller'); musik(1); slut(faerdig); }
+  function hen(i) { n = i; t = 0; fremme = false; ti(); if (lyd) lydfil(); $('fort-tekst').textContent = ''; tegn(); rejs(plads(HVEM[n]), () => { fremme = true; maal('rundtur-del-' + (n + 1), 'Rundtur: nåede til del ' + (n + 1) + ' af 5'); tal(); }); }
+  function stop(faerdig) { if (!igang) return; igang = false; ti(); $('fortael').hidden = true; document.body.classList.remove('fortaeller'); musik(1); if (faerdig) maal('rundtur-hele', 'Rundtur: hørt til ende'); slut(faerdig); }
   async function start() {
     if (igang) return; if (!a) { a = new Audio(); a.preload = 'auto'; a.onerror = () => { talt = false; }; } a.src = a.dataset.s = `./tale/${sprog()}/1.mp3`; a.muted = true; a.play().then(() => { if (!talt) a.pause(); a.muted = false; }, () => { a.muted = false; });      // iPhone tillader kun lyd, der begynder i selve trykket
     try { data ??= await (await fetch('./tale/tale.json')).json(); } catch { return; } await begynd(); igang = true; spiller = true; gammel = sprog(); $('fortael').hidden = false; document.body.classList.add('fortaeller'); musik(.2); hen(0);
