@@ -1,17 +1,23 @@
 // Kalø Slot, klodsmodel. Alle grundmål er aflæst på C.M. Smidts plan (pixels på fotoet -> meter).
 // Interne koordinater: x = planens højre, y = planens op, z = højde. Origo = hovedtårnets midte i gårdhøjde.
 import * as THREE from 'three';
+import { hoejde } from './terraen.js';
 export { THREE };
 
 export const SCALE = 15.27;                 // pixels pr. meter, fra planens målestok
-export const PLAN_RIGHT_BEARING = 50.5;     // planens højre-retning i grader fra nord (49 på Smidts plan, 52 på Skalks)
+export const PLAN_RIGHT_BEARING = 48.2;     // planens højre-retning i grader fra nord, indpasset efter ruinens mure på OpenStreetMap
+export const MPE = 1.037;                   // meter pr. enhed i modellen. Planens målestok er 3,7 % for lille i forhold til ruinens mure
+export const BANKE = 18.9;                  // borggårdens højde i meter over havet (Danmarks Højdemodel)
+export const TAARN = [56.27457, 10.46716];  // hovedtårnets midte
 const OX = 974, OY = 1103;
 export const P = (x, y) => [(x - OX) / SCALE, -(y - OY) / SCALE];
 export const pt = q => q.map(a => P(a[0], a[1]));
 export const V3 = (x, y, z) => new THREE.Vector3(x, z, -y);
 
 // Højder i meter. KUN GÆT: ret her.
-export const H = { ringN: 7.5, ringW: 7.5, ringFor: 5.6, tower: 21.5, gate: 12.5, gateRoof: 24, wing: 8, frue: 7.6, kitchen: 6.6, small: 3.5, ruinTower: 10.6 };
+// Hovedtårnet: ruinen er cirka 10 m, og Vilfred Friborg Hansen skønner, at tårnet var 3-4 m højere. Tagene på fløjene er holdt lavere end tårnets top.
+export const H = { ringN: 7.5, ringW: 7.5, ringFor: 5.6, tower: 11.6, gate: 10.2, gateRoof: 15.6, wing: 7.2, frue: 7.2, kitchen: 6.6, small: 3.5, ruinTower: 9.8 };
+export const ETAGER = [6.45, 9.1];                                 // hovedtårnets 2. og 3. etage
 
 export const KLD = -2.6;                                   // gulvet i hovedtårnets underetage. Dybden er skønnet
 export const KL = 3.5;                                      // gulvet på køkkenfløjens overetage
@@ -62,60 +68,80 @@ export const gateU = unit(sub(GF[1], GF[0]));
 export const gateN = [gateU[1], -gateU[0]];                      // ud mod broen
 const pass = [.11, .32];                                          // passagens plads i porttårnets bredde
 export const gateMid = add(GF[0], sub(GF[1], GF[0]), (pass[0] + pass[1]) / 2);
-export const BRIDGE = 26;                                 // middelalderbroens længde (gæt)
+export const BRIDGE = 20.5;                               // middelalderbroens længde. Graven er cirka 20 m bred i terrænet
+export const GZ = -2.4;                                   // porttårnets gulv. Graven og vejen ligger lavere end borggården, så man går opad gennem porten
+// højden på vejen gennem forgården, porten og over broen
+export const rampe = t => t < -9.6 ? GZ * sm(-20, -9.6, t) : t < 4.7 ? GZ : t < BRIDGE ? GZ - .95 * (t - 4.7) / (BRIDGE - 4.7) : GZ - .95 + (RIDE.z - GZ + .95) * sm(BRIDGE, BRIDGE + 8, t);
+// i dag: træbroen skråner ned til pigstensvejen, som Danmarks Højdemodel viser
+export const rampeNu = t => t < 0 ? rampe(t) : GZ + (RIDE.z + .15 - GZ) * sm(-1, 7, t);
+const svingUd = t => 3.4 * (1 - sm(-15, -10, t));            // rampen svinger til højre uden om smedjen
+const korridor = (l, t) => t < -9 && t > -20.5 ? rampe(Math.min(t, -9.6)) * (1 - sm(2, 3.8, Math.abs(l - svingUd(t)))) : 0;       // rampen nede i forgården
 export const DECK = 4.6;                                  // træbroen i dag: cirka 4,6 x 3 m, skønnet efter foto
 export const lateral = (x, y) => { const w = sub([x, y], gateMid); return [dot(w, gateU), dot(w, gateN)]; };
 
 export const onBridge = (x, y) => { const [l, t] = lateral(x, y); return Math.abs(l) < 2.6 && t > 0 && t < BRIDGE + 1; };
 
-// ---------- egnen, aflæst på 4 cm-kortet fra 1994 i bogen ----------
-// kortpixel -> meter i planens koordinater. 2,16 m pr. pixel efter kortets 1 km-net, nord er op.
-const E2P = (e, n) => { const a = PLAN_RIGHT_BEARING * Math.PI / 180; return [e * Math.sin(a) + n * Math.cos(a) - 14.7, -e * Math.cos(a) + n * Math.sin(a) + 22.5]; };
-export const M = (x, y) => E2P((x - 672) * 2.16, (1143 - y) * 2.16);
+// ---------- egnen ----------
+// ENU: meter øst og nord for hovedtårnets midte -> modellens koordinater, og tilbage igen.
+const BR = PLAN_RIGHT_BEARING * Math.PI / 180, SB = Math.sin(BR), CB = Math.cos(BR), T0 = [.39, -2.13];
+export const ENU = (e, n) => { e = (e - T0[0]) / MPE; n = (n - T0[1]) / MPE; return [e * SB + n * CB, -e * CB + n * SB]; };
+export const tilENU = (x, y) => [(x * SB - y * CB) * MPE + T0[0], (x * CB + y * SB) * MPE + T0[1]];
+const enu = l => l.map(p => ENU(p[0], p[1]));
+// M: pixel på 4 cm-kortet fra 1994 -> modellens koordinater. 2,16 m pr. pixel, nord er op. Bruges til skove og fjerne ting.
+export const M = (x, y) => ENU((x - 672) * 2.16 - 27, (1143 - y) * 2.16 + 6.4);
 const mm = l => l.map(p => M(p[0], p[1]));
 export const REGION = {
-  island: ccw(mm([[610, 1120], [620, 1086], [650, 1060], [690, 1054], [740, 1066], [785, 1074], [815, 1060], [838, 1032], [850, 1006], [866, 1012], [853, 1048], [848, 1110], [862, 1160], [864, 1200], [838, 1246], [785, 1238], [727, 1221], [690, 1201], [655, 1181], [626, 1156]])),
-  mainland: ccw(mm([[400, 120], [392, 230], [350, 270], [358, 300], [312, 400], [272, 455], [292, 520], [300, 600], [305, 690], [350, 765], [400, 810], [460, 838], [540, 835], [610, 818], [675, 828], [750, 795], [800, 785], [860, 795], [890, 820], [915, 828], [922, 868], [934, 884], [975, 850], [1010, 820], [1040, 795], [1052, 745], [1075, 712], [1125, 705], [1180, 725], [1225, 760], [1250, 800], [1257, 855], [1310, 940], [1370, 940], [1440, 970], [1530, 1003], [1590, 1008], [1670, 1040], [1740, 1065], [1800, 1122], [1835, 1125], [1800, 1230], [1772, 1310], [1702, 1330], [1690, 1400], [1742, 1450], [1782, 1510], [1850, 1640], [2250, 1700], [2250, -250], [420, -250]])),
+  island: ccw(enu([[-117, 35], [-110, 80], [-80, 116], [-25, 143], [5, 146], [65, 138], [150, 141], [205, 146], [250, 160], [285, 185], [320, 212], [352, 238], [372, 268], [384, 262], [368, 232], [352, 190], [345, 140], [340, 90], [340, 60], [355, 10], [372, -40], [386, -90], [388, -130], [380, -170], [360, -200], [338, -218], [300, -205], [255, -180], [205, -160], [155, -143], [95, -141], [60, -112], [30, -93], [-10, -78], [-55, -56], [-90, -25], [-108, 5]])),      // aflæst på OpenStreetMap og højdekortet
   forests: [[[530, 140], [620, 140], [725, 165], [790, 260], [1035, 280], [990, 390], [910, 600], [850, 775], [750, 785], [675, 818], [540, 825], [460, 828], [400, 800], [355, 755], [313, 690], [308, 600], [300, 520], [282, 455], [330, 350], [380, 290], [430, 230]], [[1245, 205], [1400, 190], [1540, 165], [1600, 60], [1680, 30], [1690, 90], [1590, 220], [1540, 370], [1700, 390], [1880, 455], [1845, 560], [1870, 640], [1800, 700], [1800, 780], [1860, 830], [1820, 920], [1730, 900], [1650, 1010], [1550, 975], [1460, 940], [1405, 915], [1400, 860], [1310, 770], [1240, 700], [1150, 640], [1170, 570], [1255, 450], [1260, 320]]].map(f => ccw(mm(f))),
 };
-// ---------- terræn (skønnet, skal erstattes af Danmarks Højdemodel) ----------
-// ridebanen (oprindelig forborg, cirka 50 x 50 m) i broens retning, og ladegården efter Jørgen Frandsens plan i KUML 2008
+// ---------- terræn: Danmarks Højdemodel, se terraen.js ----------
+// ridebanen (oprindelig forborg, cirka 50 x 50 m) og ladegården efter Jørgen Frandsens plan i KUML 2008, begge lagt efter terrænet
 export const lane = (l, t) => add(add(gateMid, gateU, l), gateN, t);
-export const RIDE = { l0: 3.5, l1: 49, t0: 31, t1: 78, z: -1.1 };
-export const LADE = (px, py) => M(761 + (px - 1135) * .0333, 1154 + (py - 600) * .0333);          // plantegningens pixels -> meter. 7,2 cm pr. pixel, skønnet efter dammenes længde på kortet
+export const RIDE = { l0: 5, l1: 46.5, t0: 31, t1: 78, z: -4.1 }, RS = 9.5;      // t i RIDE og rlane tæller fra broens gamle, for lange plads. lane = rlane minus RS
+export const rlane = (l, t) => lane(l, t - RS);
+export const LADE = (px, py) => ENU(156.5 + (px - 1135) * .0719, -17.4 - (py - 600) * .0719);          // plantegningens pixels -> meter. 7,2 cm pr. pixel. Kostalden ligger oven på volden, som ses i terrænet
 const LO = LADE(0, 0), LX = unit(sub(LADE(1, 0), LO)), LY = unit(sub(LADE(0, 1), LO)), LS = len(sub(LADE(1, 0), LO));
 const ladeInv = (x, y) => { const w = sub([x, y], LO); return [dot(w, LX) / LS, dot(w, LY) / LS]; }, boxDist = (x, y, x0, y0, x1, y1) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
-export const ladeZ = px => -6.4 - 3.1 * Math.max(0, Math.min(1, (px - 300) / 800));                 // gårdspladsen falder svagt mod øst
-export const POND = -14.5, PONDS = [[[766, 1113], [777, 1112], [779, 1146], [768, 1148]], [[768, 1160], [780, 1159], [780, 1194], [768, 1196]]].map(q => ccw(mm(q)));
+export const HZ = m => (m - BANKE) / MPE;                                                            // meter over havet -> modellens højde
+export const ladeZ = px => HZ(5.7 - .5 * Math.max(0, Math.min(1, (px - 300) / 800)));                 // gårdspladsen er næsten flad
+export const POND = HZ(2.05), PONDS = [[[181, -23], [177, -13], [173, 1], [171.5, 13], [172, 41], [167, 58], [167, 64], [173, 69], [183, 74], [195, 68], [196, 42], [198.5, -6], [197, -17], [189, -23]], [[185, -31], [177, -36], [174, -41], [173, -62], [172, -67], [172.6, -78], [170.4, -95], [172, -103], [180, -109], [190, -108.5], [194, -102], [196, -87], [195, -72], [198, -62], [201, -49], [201, -41], [198, -34], [190, -31]]].map(q => ccw(enu(q)));
 // årstallet: 1400 (forborg, ingen ladegård, ingen skriverstue) eller 1500 (ladegård, damme, ridebane og skriverstue)
 export const tid = { aar: 1500 };
-// findes tingen i den udgave? Uden årstal: både 1400 og 1500, men ikke i Erik Menveds borg fra 1313
-export const iAar = (o, y) => o.aar ? o.aar === y : o.alle || y !== 1313;
+// findes tingen i den udgave? Uden årstal: både 1400 og 1500, men ikke i Erik Menveds borg fra 1313 eller under nedrivningen i 1672
+export const iAar = (o, y) => o.aar ? o.aar === y : o.alle || y === 1400 || y === 1500;
 export function era(aar, fn) { const l = [solids.castle, solids.both, floors, lights, eaves], n = l.map(a => a.length); fn(); l.forEach((a, i) => { for (let k = n[i]; k < a.length; k++) a[k].aar ??= aar; }); }
-export const SEA = -21;                                          // borgbanken ligger cirka 21 m over havet ifølge kortet
+export const SEA = HZ(0);
+const DAEM = enu([[342, 200], [359, 225], [380, 279], [565, 597], [624, 699], [631, 705], [673, 725], [693, 739], [722, 786], [744, 822], [766, 863], [786, 895], [796, 920], [800, 943]]);      // vejen over dæmningen, som den ligger i dag
+const linD = (p, l) => { let d = 1e9; for (let i = 1; i < l.length; i++) d = Math.min(d, segDist(p, l[i - 1], l[i])); return d; };
+export const nyere = () => tid.aar >= 1500;                       // ladegård, damme og volde er fra begyndelsen af 1500-tallet
 const EDGE = ccw(pt(PLAN.edge)), C0 = P(740, 850), SKAKT = inset(ccw(pt(PLAN.tower)), 1.5);        // jorden er gravet ud under tårnet
 export function terrain(x, y) {
-  const d = polyDist([x, y], EDGE); if (d <= 0) return Math.abs(x) < 8 && Math.abs(y) < 8 && tid.aar !== 1313 && inside([x, y], SKAKT) ? KLD - 1 : -.05;
-  const n = noise(x * .02, y * .02, 1) * 1.6 + noise(x * .07, y * .07, 3) * .5 + noise(x * .3, y * .3, 5) * .12, far = sm(45, 230, d), dc = -polyDist([x, y], REGION.island);
-  const west = sm(.1, .75, -(x - C0[0]) / Math.max(1, Math.hypot(x - C0[0], y - C0[1])));
-  let h = -7.5 * sm(0, 9, d) + 7.4 * sm(14, 26, d) * (1 - west) - 16.5 * far * (1 - west) - 24 * sm(6, 42, d) * west + n * sm(2, 30, d) * (1 - far * .55) - .05;
+  const d = polyDist([x, y], EDGE); if (d <= 0) return Math.abs(x) < 8 && Math.abs(y) < 8 && tid.aar !== 1313 && tid.aar !== 1672 && inside([x, y], SKAKT) ? KLD - 1 : -.05 + korridor(...lateral(x, y));
+  const [e, n] = tilENU(x, y); let m = hoejde(e, n);
+  if (!nyere() && e > 100 && e < 224 && n > -130 && n < 100) { const k = 1 - sm(0, 12, boxDist(e, n, 116, -114, 208, 80)), f = Math.max(0, Math.min(1, (e - 112) / 100)); m += (Math.min(m + 9, hoejde(106, n) * (1 - f) + hoejde(214, n) * f) - m) * k; }      // før 1500-tallet: ingen damme og volde
+  if (e > 330 && n > 190 && n < 960) { const d = linD([x, y], DAEM) * MPE; if (d < 16) m = Math.max(m, .95 - .1 * Math.max(0, d - 6.5)); }                       // landtangen er cirka 20 m bred
+  let h = HZ(m); { const k = 1 - sm(.3, 4.5, d); h += (-.35 - h) * k; } h += (noise(x * .3, y * .3, 5) * .08 + noise(x * .9, y * .9, 6) * .04) * sm(3, 9, d) * (m > .3 ? 1 : 0);
   const [l, t] = lateral(x, y);
-  if (t > BRIDGE - 5) { const k = (1 - sm(3, 14, Math.abs(l))) * sm(BRIDGE - 5, BRIDGE, t) * (1 - sm(70, 120, t)); h = h * (1 - k) + (-.02 - 7 * sm(40, 130, t)) * k; }
-  { const k = 1 - sm(0, 7, boxDist(l, t, RIDE.l0, RIDE.t0, RIDE.l1, RIDE.t1)); h += (RIDE.z - h) * k; }
-  if (tid.aar === 1500 && x > 0 && x < 260 && y < -10) {
-    const [px, py] = ladeInv(x, y), k = 1 - sm(1, 11, boxDist(px, py, 300, 440, 1145, 1750) * LS); h += (ladeZ(px) - .04 - h) * k;
-    for (const q of PONDS) { const p = polyDist([x, y], q); if (p < 10) { const w = p < 0 ? 1 : 1 - sm(1, 10, p); h += (POND + .15 + (p < 0 ? -1.55 * sm(0, 4, -p) : p * .12) - h) * w; } }
-  }
-  const shore = SEA + (dc < 0 ? Math.max(-9, dc * .16) : dc * .07 + 20 * sm(3, 30, dc) + 10 * sm(18, 60, dc)) + noise(x * .05, y * .05, 21) * .35;      // strand, klint og bagland
-  return Math.min(h, shore);
+  { const k = 1 - sm(0, 4, boxDist(l, t + RS, RIDE.l0, RIDE.t0, RIDE.l1, RIDE.t1)); h += (RIDE.z - h) * k; }
+  if (t > 1 && t < BRIDGE + 10 && Math.abs(l) < 7) h = Math.max(h, t < BRIDGE - 1 ? -99 : rampe(t) - .1 - 4 * sm(2.8, 7, Math.abs(l)));      // brofæstet
+  if (t > -21 && t < -8 && Math.abs(l) < 5.5) h = Math.min(h, korridor(l, Math.min(t, -9.1)) - .08);
+  if (t > -12 && t < 2) { const g = polyDist([x, y], ccw(G)); if (g < 1) h = Math.min(h, GZ - .25 - .1 * Math.max(0, -g)); }       // porttårnets gulv skal være fri for græs
+  if (tid.aar === 1313 && y > 50) { const [cx, cy] = P(1192, 190), r = Math.hypot(x - cx, y - cy); if (r < 9) h = Math.min(h, -.3 + 1.2 * sm(6, 9, r)); }      // det runde tårns gulv skal være fri for græs
+  if (nyere() && tid.aar < 2000 && x > 0 && x < 260 && y < 20) { const [px, py] = ladeInv(x, y), k = 1 - sm(.5, 5, boxDist(px, py, 320, 460, 1130, 1740) * LS); h += (ladeZ(px) - .04 - h) * k; }
+  if (nyere()) for (const q of PONDS) { const p = polyDist([x, y], q); if (p < 4) h = p < 0 ? Math.min(h, POND - 1.3 * sm(0, 4, -p)) : Math.max(h, POND + .02 + p * .05); }
+  return h;
 }
 // vejen fra voldgraven over øen og dæmningen ind til kysten
-const ROAD = new THREE.CatmullRomCurve3([lane(0, BRIDGE + 4), lane(-.5, BRIDGE + 22), lane(-.5, BRIDGE + 46), lane(7, BRIDGE + 60), lane(27, BRIDGE + 61), LADE(215, 1130), LADE(262, 905), LADE(345, 828), LADE(700, 762), LADE(1040, 700), LADE(1150, 600), LADE(1290, 560), ...mm([[781, 1146], [798, 1114], [826, 1062], [853, 1012], [880, 965], [905, 928], [940, 886], [985, 846], [1022, 806], [1040, 768], [1048, 730], [1046, 690], [1044, 640], [1050, 560]])].map(p => new THREE.Vector3(p[0], p[1], 0)), false, 'centripetal');
-export const road = (() => { const L = ROAD.getLength(), n = Math.round(L / 3), pts = ROAD.getSpacedPoints(n).map(v => [v.x, v.y]); return pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n, i + 1)]; return { p, u: unit(sub(b, a)), s: i * L / n }; }); })();
-export function mainland(x, y) { const d = -polyDist([x, y], REGION.mainland); return SEA + (d < 0 ? Math.max(-9, d * .12) : 1.1 * sm(0, 10, d) + 20 * sm(20, 420, d) + 20 * sm(300, 1500, d) + (noise(x * .004, y * .004, 31) * 9 + noise(x * .013, y * .013, 32) * 2.5) * sm(30, 400, d)); }
-const CREST = SEA + 1.75, base = (x, y) => Math.max(terrain(x, y), mainland(x, y));
-const solveRoad = () => { for (const r of road) r.z = Math.max(CREST, base(...r.p) + .22); for (let k = 0; k < 6; k++) road.forEach((r, i) => { if (i > 4 && i < road.length - 1) r.z = Math.max(r.z * .5 + (road[i - 1].z + road[i + 1].z) * .25, base(...r.p) + .12); }); return road.map(r => r.z); };
-const roadZ = {}; export function setAar(a) { tid.aar = a; roadZ[a] ??= solveRoad(); road.forEach((r, i) => { r.z = roadZ[a][i]; }); }
+// Den gamle vej går gennem ladegården og mellem dammene (KUML 2008). Den nuværende går syd om ladegården og er sandsynligvis anlagt i 1672, da stenene skulle køres væk (Vilfred Friborg Hansen).
+const VEJ = l => { const c = new THREE.CatmullRomCurve3(l.map(p => new THREE.Vector3(p[0], p[1], 0)), false, 'centripetal'), L = c.getLength(), n = Math.round(L / 3), pts = c.getSpacedPoints(n).map(v => [v.x, v.y]); return pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n, i + 1)]; return { p, u: unit(sub(b, a)), s: i * L / n, z: 0 }; }); };
+const GLVEJ = VEJ([lane(0, BRIDGE + 4), lane(-.5, BRIDGE + 22), lane(-.8, BRIDGE + 44), ...enu([[81, -101], [93, -93], [96, -72]]), LADE(262, 905), LADE(345, 828), LADE(700, 762), LADE(1040, 700), ...enu([[162, -25.5], [187, -26.5], [211, -14], [262, 62], [314, 150]]), ...DAEM]);
+const NYVEJ = VEJ([lane(0, BRIDGE + 4), lane(-.5, BRIDGE + 22), lane(-.8, BRIDGE + 44), ...enu([[81, -101.5], [94, -109], [122, -117], [149, -121.5], [179, -120.5], [199, -113], [212, -96], [246, -41], [289, 59], [312, 120]]), ...DAEM]);
+export const road = [...GLVEJ];
+const fjernt = (e, n) => n > 430 || e > 520 || e < -240;           // her tager det grove landskab over
+export const mainland = (x, y) => { const [e, n] = tilENU(x, y); return fjernt(e, n) ? HZ(hoejde(e, n)) : SEA - 9; };
+const CREST = HZ(1.55), base = (x, y) => terrain(x, y);
+const solveRoad = () => { for (const r of road) r.z = Math.max(CREST, base(...r.p) + .22); for (let k = 0; k < 10; k++) road.forEach((r, i) => { if (i > 2 && i < road.length - 1) r.z = Math.max(r.z * .5 + (road[i - 1].z + road[i + 1].z) * .25, base(...r.p) + .1); }); return road.map(r => r.z); };
+const roadZ = {}; export function setAar(a) { tid.aar = a; road.length = 0; road.push(...(a >= 1600 ? NYVEJ : GLVEJ)); roadZ[a] ??= solveRoad(); road.forEach((r, i) => { r.z = roadZ[a][i]; }); }
 setAar(1500);
 function roadAt(x, y) {                                           // højden på vej og dæmning, eller null
   let b = null, m = 170; for (const r of road) { const dx = x - r.p[0], dy = y - r.p[1], q = dx * dx + dy * dy; if (q < m) { m = q; b = r; } } if (!b) return null;
@@ -123,8 +149,8 @@ function roadAt(x, y) {                                           // højden på
 }
 export function ground(x, y) {
   const [l, t] = lateral(x, y);
-  if (Math.abs(l) < 2.4 && t > -11 && t < BRIDGE + .5) return .05;
-  const g = Math.max(terrain(x, y), Math.hypot(x, y) > 330 ? mainland(x, y) : -99, SEA - 9), r = t > BRIDGE || Math.hypot(x, y) > 120 ? roadAt(x, y) : null; return r !== null ? Math.max(g, r) : g;
+  if (Math.abs(l) < 2.4 && t > -9.7 && t < BRIDGE + .5) return (tid.aar > 2000 ? rampeNu : rampe)(t) + .05;
+  const g = Math.max(terrain(x, y), SEA - 9), r = t > BRIDGE || Math.hypot(x, y) > 120 ? roadAt(x, y) : null; return r !== null ? Math.max(g, r) : g;
 }
 
 // ---------- geometri-samler: én mesh pr. materiale ----------
@@ -149,6 +175,11 @@ class Batch {
     if (m > GRID * 1.6) { if (m === l[0]) { const k = mix3(a, b, .5); this.tri(a, k, c, f); this.tri(k, b, c, f); } else if (m === l[1]) { const k = mix3(b, c, .5); this.tri(a, b, k, f); this.tri(a, k, c, f); } else { const k = mix3(c, a, .5); this.tri(a, b, k, f); this.tri(k, b, c, f); } return; }
     this.i.push(this.vert(a, f), this.vert(b, f), this.vert(c, f)); this.twin.push(0);
   }
+  hul(q, fra = 0) {                                          // fjern fladen inden for q, med fin kant. q skal være konveks og mod uret
+    const F = q.map((a, i) => { const b = q[(i + 1) % q.length], u = unit(sub(b, a)); return (x, y) => (x - a[0]) * -u[1] + (y - a[1]) * u[0]; }), ind = p => Math.min(...F.map(f => f(p[0], p[1]))), V = i => [this.p[i * 3], -this.p[i * 3 + 2], this.p[i * 3 + 1]], gl = this.i, tw = this.twin; this.i = []; this.twin = [];
+    const del = (a, b, c, f) => { const s = [a, b, c].map(ind); if (Math.min(...s) >= 0) return; if (F.some(g => Math.max(g(...a), g(...b), g(...c)) <= 0)) return this.i.push(this.vert(a, f), this.vert(b, f), this.vert(c, f)), this.twin.push(0); const l = [dist3(a, b), dist3(b, c), dist3(c, a)], m = Math.max(...l); if (m < .22) { if (ind([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3]) < 0) { this.i.push(this.vert(a, f), this.vert(b, f), this.vert(c, f)); this.twin.push(0); } return; } const [x, y, z] = m === l[0] ? [a, b, c] : m === l[1] ? [b, c, a] : [c, a, b], k = mix3(x, y, .5); del(x, k, z, f); del(k, y, z, f); };
+    for (let t = 0; t < gl.length; t += 3) { const v = [V(gl[t]), V(gl[t + 1]), V(gl[t + 2])]; if (gl[t] * 3 < fra || v.every(p => ind(p) < -4)) { this.i.push(gl[t], gl[t + 1], gl[t + 2]); this.twin.push(tw[t / 3]); } else del(...v, this.frame(cross(...v)) ?? this.frame([0, 0, 1])); }
+  }
   one(...v) { if (v.length === 4) this.quad(...v); else for (let i = 1; i < v.length - 1; i++) this.tri(v[0], v[i], v[i + 1]); }
   face(...v) { const s = this.twin.length; this.one(...v); const k = this.twin.length - s; this.one(...[v[0], ...v.slice(1).reverse()]); for (let i = s; i < this.twin.length; i++) this.twin[i] = i < s + k ? 1 : -1; }   // tynd flade, synlig fra begge sider
   poly(q, z, hul) { const s = q.map(a => new THREE.Vector2(a[0], a[1])); if (hul) { const h = [...ccw(hul)].reverse(), l = [...q, ...h]; for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(s, [h.map(a => new THREE.Vector2(a[0], a[1]))])) this.tri([...l[a], z], [...l[b], z], [...l[c], z]); return; } if (q.length === 4) return this.quad(...q.map(a => [...a, z])); for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(s, [])) this.tri([...q[a], z], [...q[b], z], [...q[c], z]); }
@@ -156,6 +187,13 @@ class Batch {
   mesh(mat) { const g = new THREE.BufferGeometry(), f = (n, a, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); f('position', this.p, 3); f('normal', this.n, 3); f('uv', this.u, 2); g.setAttribute('lys', new THREE.BufferAttribute(new Uint8Array(this.p.length / 3 * 4).fill(150).map((v, i) => i % 4 === 3 ? 0 : v), 4, true)); g.setAttribute('nat', new THREE.BufferAttribute(new Uint8Array(this.p.length / 3), 1, true)); g.setIndex(this.i); const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.userData.twin = this.twin; return m; }
 }
 export class Set3 { constructor() { this.b = {}; } to(n) { return this.b[n] ||= new Batch(n); } group(mats) { const g = new THREE.Group(); for (const n in this.b) { const m = this.b[n].mesh(mats[n]); m.userData.mat = n; g.add(m); } return g; } }
+// flyt alt, der er bygget siden et mærke, op eller ned
+export const maerk = (...S) => ({ S, b: S.map(s => Object.fromEntries(Object.entries(s.b).map(([k, v]) => [k, v.p.length]))), c: solids.castle.length, o: solids.both.length, f: floors.length, l: lights.length, e: eaves.length });
+// det samme, men hvor flytningen følger vejens hældning
+export const skubSkraa = (m, f) => { const F = (x, y) => f(lateral(x, y)[1]); m.S.forEach((s, i) => { for (const k in s.b) { const p = s.b[k].p; for (let j = m.b[i][k] || 0; j < p.length; j += 3) p[j + 1] += F(p[j], -p[j + 2]); } }); for (const s of solids.castle.slice(m.c)) { const v = s.q.map(p => F(...p)); s.z0 += Math.min(...v); s.z1 += Math.max(...v); } };
+const skub = (m, dz) => { m.S.forEach((s, i) => { for (const k in s.b) { const p = s.b[k].p; for (let j = (m.b[i][k] || 0) + 1; j < p.length; j += 3) p[j] += dz; } }); for (const [l, n] of [[solids.castle, m.c], [solids.both, m.o]]) for (const s of l.slice(n)) { s.z0 += dz; s.z1 += dz; } for (const f of floors.slice(m.f)) { const h = f.h; f.h = (x, y) => h(x, y) + dz; } for (const a of lights.slice(m.l)) { a.at[2] += dz; a.z += dz; } for (const e of eaves.slice(m.e)) for (const p of e) p[2] += dz; };
+// læg en flade ned over rampen i forgården
+export const nedIRampe = (B, fra = 0) => { for (let j = fra; j < B.p.length; j += 3) B.p[j + 1] += korridor(...lateral(B.p[j], -B.p[j + 2])); };
 export const rnd = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
 
 // ---------- borgen i 1400-tallet ----------
@@ -295,10 +333,10 @@ export function buildCastle(mats) {
     for (const e of [-1, 1]) block(b2, [add(add(M, u, e * (w - .25)), n, .02), add(add(M, u, e * (w + .3)), n, .02), add(add(M, u, e * (w + .3)), n, -d), add(add(M, u, e * (w - .25)), n, -d)], -.5, 4.45); }
 
   // murstumperne på begge sider af den indre port er vist på planen. Overliggeren er gæt
-  for (const q of [[[849, 1032], [868, 1029], [871, 1049], [852, 1053]], [[867, 1140], [889, 1136], [896, 1170], [873, 1173]], [[800, 1034], [811, 1033], [814, 1054], [802, 1055]]]) block(b2, pt(q), -.8, 4.5); block(b2, pt([[810, 1034], [851, 1031], [853, 1051], [812, 1053]]), 3.3, 4.5);
+  for (const q of [[[849, 1032], [868, 1029], [871, 1049], [852, 1053]], [[867, 1140], [889, 1136], [896, 1170], [873, 1173]], [[800, 1034], [811, 1033], [814, 1054], [802, 1055]]]) block(b2, pt(q), -.8, q[0][1] > 1100 ? 3.4 : 4.5); block(b2, pt([[810, 1034], [851, 1031], [853, 1051], [812, 1053]]), 3.3, 4.5);
 
   // ----- hjørnetårnet mod nord. Tårnets rester er vist på planen, form og etager følger tegningen
-  { const q = pt(PLAN.north), I = insets(q, [2, 2.2, 1.1, 1.1]), J = insets(q, [.9, .9, 1.1, 1.1]), m = v => [v[1], v[0], v[3], v[2]], Q = m(I), f = quadAt(Q), z1 = 3.75, z2 = H.ringN, top = 12.9, side = (k, i, a, ops) => wall(b2, q[k], q[(k + 1) % 4], i[k], i[(k + 1) % 4], a, top, ops);
+  { const q = pt(PLAN.north), I = insets(q, [2, 2.2, 1.1, 1.1]), J = insets(q, [.9, .9, 1.1, 1.1]), m = v => [v[1], v[0], v[3], v[2]], Q = m(I), f = quadAt(Q), z1 = 3.75, z2 = H.ringN, top = 10.4, side = (k, i, a, ops) => wall(b2, q[k], q[(k + 1) % 4], i[k], i[(k + 1) % 4], a, top, ops);
     side(0, J, z2, [1152, 1182, 1214].map(x => win(x, 220, .4, z2 + .8, 1.3))); side(1, J, z2, [255, 300].map(y => win(1245, y, .4, z2 + .8, 1.3)));
     wall(b2, q[2], q[3], I[2], I[3], -1.6, top); wall(b2, q[3], q[0], I[3], I[0], -1.6, z2 - .3, [door(1126, 306, 1.1), win(1124, 280, .5, z1 + 1.2, 1.2)]); wall(b2, q[3], q[0], J[3], J[0], z2 - .3, top, [door(1123, 243, 1, z2), win(1125, 300, .5, z2 + 1, 1.3)]);
     floor(S.to('stone'), I, .03, .1); slab(wd, Q, z1, [0, .23, .06, .6]); slab(wd, Q, z2, [.36, .95, .8, 1]); slab(wd, Q, top, [0, .23, .06, .6], .3); for (const z of [z2, top]) { floor(wd, [J[0], J[1], I[1], I[0]], z, .1); floor(wd, [J[1], J[2], I[2], I[1]], z, .1); }
@@ -306,8 +344,8 @@ export function buildCastle(mats) {
     const o = ccw(q), oi = inset(o, .55); o.forEach((a, i) => { const b = o[(i + 1) % 4]; crenel(b2, a, b, top, .55, 1); solids.castle.push({ q: ccw([a, b, oi[(i + 1) % 4], oi[i]]), z0: top, z1: top + 1.7 }); }); }
 
   // ----- hovedtårnet: høj kælder, tre etager, udkigspost. Kælderens lysåbninger er vist på planen, døren er gæt
-  { const q = pt(PLAN.tower), I = insets(q, [3, 3, 3, 3]), f = quadAt(I), B = T.to('brick'), W = T.to('wood'), L1 = UP, L2 = 9.5, L3 = 15.2, top = H.tower + .5, c = [[955, 1018], [1064, 1085], [990, 1191], [884, 1120]];
-    quadWalls(B, q, I, KLD - .6, H.tower, c.map((p, k) => [win(...p, .4, 1.5, 1.2), win(...p, .8, L1 + 1.5, 1.7), win(...p, .8, L2 + 1.4, 1.8), win(...p, .8, L3 + 1.4, 1.8), ...(k === 1 ? [door(1059, 1059, .9, L1, 2)] : [])]));
+  { const q = pt(PLAN.tower), I = insets(q, [3, 3, 3, 3]), f = quadAt(I), B = T.to('brick'), W = T.to('wood'), L1 = UP, [L2, L3] = ETAGER, top = H.tower + .5, c = [[955, 1018], [1064, 1085], [990, 1191], [884, 1120]];
+    quadWalls(B, q, I, KLD - .6, H.tower, c.map((p, k) => [win(...p, .4, 1.5, 1.2), ...(k === 3 ? [] : [win(...p, .7, L1 + .9, 1.3)]), win(...p, .7, L2 + .9, 1.3), win(...p, .7, L3 + .8, 1.1), ...(k === 3 ? [door(887, 1133, 1.6, L1, 2)] : [])]));
     kampegulv(T.to('stone'), I, KLD); floors.push({ q: ccw(I), h: () => KLD }); slab(W, I, .03, [.34, .94, .81, 1]); stairs(W, f(.94, .905), f(.32, .905), 1, KLD, .03);
     // underetagen: syld af kampesten langs væggene, bjælker under gulvet, tønder og en lygte (inventar er gæt)
     I.forEach((a, i) => { const b = I[(i + 1) % 4], u = unit(sub(b, a)), n = [u[1], -u[0]], L = len(sub(b, a)); for (let j = 0, x = 0; x < L - .1; j++) { const w = Math.min(L - x, .5 + .35 * Math.abs(noise(j * 1.7, i * 9, 3))), h = .55 + .3 * noise(j * 2.3, i * 7, 4); T.to('stone').prism([add(a, u, x + .02), add(a, u, x + w - .02), add(add(a, u, x + w - .05), n, .1), add(add(a, u, x + .05), n, .1)], KLD - .1, KLD + h); x += w; } });
@@ -316,14 +354,19 @@ export function buildCastle(mats) {
     { const q = [f(.55, .03), f(.78, .03), f(.78, .15), f(.55, .15)]; T.to('timber').prism(q, KLD, KLD + .65); solids.castle.push({ q: ccw(q), z0: KLD, z1: KLD + .65 }); const [X, Y] = f(.66, .09); T.to('dark').prism(ring(X, Y, .09, 8), KLD + .65, KLD + .7); lights.push({ at: [X, Y, KLD + 1.1], z: KLD + .72, r: .07, reach: 6 }); }
     slab(W, I, L1, [0, .19, .06, .56]); slab(W, I, L2, [.4, .94, .81, 1]); slab(W, I, L3, [0, .19, .06, .56]); slab(W, I, top, [.36, .94, .81, 1], .4);
     stairs(W, f(.095, .97), f(.095, .06), 1, 0, L1); stairs(W, f(.06, .905), f(.94, .905), 1, L1, L2); stairs(W, f(.095, .97), f(.095, .06), 1, L2, L3); stairs(W, f(.06, .905), f(.94, .905), 1, L3, top);
+    // hvælvingen over øverste etage: et tøndehvælv med ribber. At der var en hvælving, står hos Vilfred efter Rikke Agnete Olsen, formen er gæt
+    { const N = 14, zz = u => L3 + 1.15 + (top - .5 - L3 - 1.15) * Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2)), t = u => .79 * u; for (let i = 0; i < N; i++) { const a = i / N, b = (i + 1) / N; B.face([...f(0, t(a)), zz(a)], [...f(1, t(a)), zz(a)], [...f(1, t(b)), zz(b)], [...f(0, t(b)), zz(b)]); for (const s of [.04, .35, .66, .96]) T.to('lime').face([...f(s - .02, t(a)), zz(a) - .1], [...f(s + .02, t(a)), zz(a) - .1], [...f(s + .02, t(b)), zz(b) - .1], [...f(s - .02, t(b)), zz(b) - .1]); } }
     const o = insets(q, [-.45, -.45, -.45, -.45]), oi = insets(o, [.55, .55, .55, .55]), oc = ccw(o); frieze(B, oc, H.tower); oc.forEach((a, i) => crenel(B, a, oc[(i + 1) % 4], top, .55, 1));
     for (let k = 0; k < 4; k++) { const m = (k + 1) % 4; floor(B, [o[k], o[m], I[m], I[k]], top, .85); solids.castle.push({ q: ccw([o[k], o[m], oi[m], oi[k]]), z0: top, z1: top + 1.7 }); }
     for (const [s, t, r, h] of [[.8, .2, .45, 1.1], [.62, .14, .4, 1], [.84, .42, .42, 1.05]]) T.to('timber').prism(ring(...f(s, t), r, 12), .03, h);
     for (const [s, t, z] of [[.75, .35, L2], [.6, .3, L3]]) T.to('timber').prism([f(s, t), f(s + .22, t), f(s + .22, t + .13), f(s, t + .13)], z, z + .6); }
-  { const q = pt(PLAN.tower), u = unit(sub(q[2], q[1])), n = [-u[1], u[0]], o = dot(sub(q[1], mean(q)), n) > 0 ? 1 : -1, c = add(q[1], u, len(sub(q[2], q[1])) * .76), at = (x, d) => add(add(c, u, x), n, d * o), B = T.to('brick'), z = 10.2; B.prism([at(-.75, 0), at(.75, 0), at(.75, 1), at(-.75, 1)], z, z + 2.3); for (const x of [-.55, .55]) for (let k = 0; k < 3; k++) B.prism([at(x - .18, 0), at(x + .18, 0), at(x + .18, .33 * (k + 1)), at(x - .18, .33 * (k + 1))], z - .75 + k * .25, z - .5 + k * .25); T.to('timber').face([...at(-.9, 1.15), z + 2.2], [...at(.9, 1.15), z + 2.2], [...at(.9, 0), z + 3.2], [...at(-.9, 0), z + 3.2]); for (const x of [-.75, .75]) B.face([...at(x, 0), z + 2.3], [...at(x, 1), z + 2.3], [...at(x, 0), z + 3.17]); T.to('dark').prism([at(-.1, 1), at(.1, 1), at(.1, 1.02), at(-.1, 1.02)], z + 1, z + 1.7); }      // lokum på tårnets østside, som på tegningen
-  // gangen mellem østfløjens overetage og tårnet (gæt)
-  { const q = pt([[1051, 1016], [1088, 1016], [1088, 1074], [1062, 1074]]); b2.prism(q, -1.2, UP - .25); solids.castle.push({ q: ccw(q), z0: -1.2, z1: UP - .25 }); floor(wd, q, UP); part(b2, [1050, 1017], [1086, 1017], .35, UP, 6.6); part(b2, [1061, 1073], [1086, 1073], .35, UP, 6.6); S.to('tile').prism(pt([[1049, 1013], [1087, 1013], [1087, 1077], [1062, 1077]]), 6.5, 6.75); }
+  { const q = pt(PLAN.tower), u = unit(sub(q[2], q[1])), n = [-u[1], u[0]], o = dot(sub(q[1], mean(q)), n) > 0 ? 1 : -1, c = add(q[1], u, len(sub(q[2], q[1])) * .76), at = (x, d) => add(add(c, u, x), n, d * o), B = T.to('brick'), z = 7; B.prism([at(-.75, 0), at(.75, 0), at(.75, 1), at(-.75, 1)], z, z + 2.3); for (const x of [-.55, .55]) for (let k = 0; k < 3; k++) B.prism([at(x - .18, 0), at(x + .18, 0), at(x + .18, .33 * (k + 1)), at(x - .18, .33 * (k + 1))], z - .75 + k * .25, z - .5 + k * .25); T.to('timber').face([...at(-.9, 1.15), z + 2.2], [...at(.9, 1.15), z + 2.2], [...at(.9, 0), z + 3.2], [...at(-.9, 0), z + 3.2]); for (const x of [-.75, .75]) B.face([...at(x, 0), z + 2.3], [...at(x, 1), z + 2.3], [...at(x, 0), z + 3.17]); T.to('dark').prism([at(-.1, 1), at(.1, 1), at(.1, 1.02), at(-.1, 1.02)], z + 1, z + 1.7); }      // lokum på tårnets østside, som på tegningen
+  // gangen fra fruerstuens overetage til tårnets indgang. At indgangen lå her, står hos Vilfred Friborg Hansen. Svalegangens form er gæt
+  { const y0 = 1116, y1 = 1148, xa = y => 800 + (y - 1026) * .169, xb = y => 867 + (y - 1035) * .194, Z = UP, q = pt([[xa(y0) - 21, y0], [xb(y0) + 6, y0], [xb(y1) + 6, y1], [xa(y1) - 19, y1]]), W0 = S.to('wood'), T0 = S.to('timber'); floor(W0, q, Z, .16); for (const e of [.22, .78]) T0.prism(pt([[xa(1136) - 8, y0 + 20 * e - 1.5], [xb(1136) + 8, y0 + 20 * e - 1.5], [xb(1136) + 8, y0 + 20 * e + 1.5], [xa(1136) - 8, y0 + 20 * e + 1.5]]), Z - .42, Z - .16);
+    for (const [y, o] of [[y0, 1.4], [y1 - 1.4, 1.4]]) { const w = pt([[xa(y), y], [xb(y), y], [xb(y), y + o], [xa(y), y + o]]); W0.prism(w, Z, Z + 1); solids.castle.push({ q: ccw(w), z0: Z - .2, z1: Z + 2.2 }); for (let i = 0; i <= 3; i++) { const x = xa(y) + 2 + (xb(y) - xa(y) - 4) * i / 3; T0.prism(pt([[x - 1.2, y - .3], [x + 1.2, y - .3], [x + 1.2, y + o + .3], [x - 1.2, y + o + .3]]), Z - .1, Z + 2.25); } T0.prism(pt([[xa(y), y], [xb(y), y], [xb(y), y + o], [xa(y), y + o]]), Z + 2.2, Z + 2.35); }
+    const A = (x, y, z) => [...P(x, y), z], m = (y0 + y1) / 2; for (const [y, k] of [[y0 - 4, 1], [y1 + 4, -1]]) { S.to('tile').face(A(xa(y), y, Z + 2.3), A(xb(y), y, Z + 2.3), A(xb(m), m, Z + 3.1), A(xa(m), m, Z + 3.1)); W0.face(A(xa(y), y, Z + 2.24), A(xb(y), y, Z + 2.24), A(xb(m), m, Z + 3.04), A(xa(m), m, Z + 3.04)); } }
 
+  const pm = maerk(S);
   // ----- porttårnet: gennemkørsel, vagtrum og portkammer
   { const I = insets([G[0], G[1], G[2], G[3]], [1.2, 1.2, 1.2, 1.2]), hz = 4.3, bx = (s0, s1, t0, t1) => [gp(s0, t0), gp(s1, t0), gp(s1, t1), gp(s0, t1)], [p0, p1] = pass;
     b1.prism(G, -9, 0); floors.push({ q: ccw(G), h: () => .05 }); st.prism(bx(p0, .92, .01, .99), 0, .04);
@@ -342,21 +385,23 @@ export function buildCastle(mats) {
     for (const s of [-1, 1]) S.to('lime').face(at([s * w, 0], .06), at([s * (w + .4), 0], .06), at([s * (w + .4), 2.9], .06), at([s * w, 2.4], .06));
     for (let x = -w + .25; x < w; x += .45) tb.prism([[x - .05, -.5], [x + .05, -.5], [x + .05, -.6], [x - .05, -.6]].map(([l, t]) => add(add(gateMid, gateU, l), gateN, t)), 2.7, hz);      // hævet faldgitter
     // karnappen over porten: skydeskår, buer på konsoller og eget tag
-    { const z = 8, d = 1.15, W = 1.55, bq = (x0, x1, a, b) => [[x0, a], [x1, a], [x1, b], [x0, b]].map(([l, t]) => add(add(gateMid, gateU, l), gateN, t)), p = (l, t, z) => [...add(add(gateMid, gateU, l), gateN, t), z]; b2.prism(bq(-W, W, d - .3, d), z, z + 1.95); for (const s of [-1, 1]) b2.prism(bq(s * W, s * (W - .3), 0, d - .3), z, z + 1.95); for (const x of [-.65, .65]) S.to('dark').prism(bq(x - .09, x + .09, d, d + .015), z + .75, z + 1.45);
+    { const z = 6.3, d = 1.15, W = 1.55, bq = (x0, x1, a, b) => [[x0, a], [x1, a], [x1, b], [x0, b]].map(([l, t]) => add(add(gateMid, gateU, l), gateN, t)), p = (l, t, z) => [...add(add(gateMid, gateU, l), gateN, t), z]; b2.prism(bq(-W, W, d - .3, d), z, z + 1.95); for (const s of [-1, 1]) b2.prism(bq(s * W, s * (W - .3), 0, d - .3), z, z + 1.95); for (const x of [-.65, .65]) S.to('dark').prism(bq(x - .09, x + .09, d, d + .015), z + .75, z + 1.45);
       S.to('timber').face(p(-W - .2, d + .2, z + 1.85), p(W + .2, d + .2, z + 1.85), p(W + .2, 0, z + 2.85), p(-W - .2, 0, z + 2.85)); S.to('tile').face(p(-W - .25, d + .25, z + 1.95), p(W + .25, d + .25, z + 1.95), p(W + .25, 0, z + 3.02), p(-W - .25, 0, z + 3.02)); for (const s of [-1, 1]) b2.face(p(s * W, 0, z + 1.95), p(s * W, d, z + 1.95), p(s * W, 0, z + 2.85));
       for (const x of [-W + .17, 0, W - .17]) for (let k = 0; k < 3; k++) b2.prism(bq(x - .17, x + .17, 0, d * (k + 1) / 3), z - .84 + k * .28, z - .56 + k * .28); for (const c of [-W / 2, W / 2]) { const R = W / 2 - .19; for (let m = 0; m < 6; m++) { const a = Math.PI * (1 - m / 6), b = Math.PI * (1 - (m + 1) / 6), v = (w, e) => p(c + Math.cos(w) * R, e, z - .46 + Math.sin(w) * R * .75); b2.face(v(a, d), v(b, d), p(c + Math.cos(b) * R, d, z), p(c + Math.cos(a) * R, d, z)); b2.face(v(a, d), v(a, 0), v(b, 0), v(b, d)); } } }
     // nichen, hvor vindebroen hviler, når den er oppe: fremspringende piller med en flad bue
     { const W = w + .42, H1 = 4.75, bq = (x0, x1, a, b) => [[x0, a], [x1, a], [x1, b], [x0, b]].map(([l, t]) => add(add(gateMid, gateU, l), gateN, t)); for (const e of [-1, 1]) b1.prism(bq(e * W, e * (W + .42), 0, .34), 0, H1); const N = 10, y = x => H1 + .42 * (1 - (x / W) ** 2); for (let i = 0; i < N; i++) { const x0 = -W - .42 + (2 * W + .84) * i / N, x1 = -W - .42 + (2 * W + .84) * (i + 1) / N, a = Math.max(H1, y(x0)), b = Math.max(H1, y(x1)), p = (l, t, z) => [...add(add(gateMid, gateU, l), gateN, t), z]; b1.one(p(x0, .34, a), p(x1, .34, b), p(x1, .34, 5.75), p(x0, .34, 5.75)); b1.face(p(x0, .34, a), p(x0, 0, a), p(x1, 0, b), p(x1, .34, b)); } b1.prism(bq(-W - .42, W + .42, 0, .34), 5.68, 5.78); for (const e of [-1, 1]) S.to('dark').prism(bq(e * (W - .2) - .1, e * (W - .2) + .1, 0, .05), 4.5, 4.8); }
-    { const n = unit(sub(gp(.5, .4), gp(.5, .8))), k = kamin(S, gp(.5, .876), n, U, 14.4, { mur: 'brick' }); stack(S, k, gateU, 13, 20.5);      // vagtens ildsted mellem de to vinduer mod gården
+    { const n = unit(sub(gp(.5, .4), gp(.5, .8))), k = kamin(S, gp(.5, .876), n, U, 11.8, { mur: 'brick' }); stack(S, k, gateU, 11, 16);      // vagtens ildsted mellem de to vinduer mod gården
       const bk = (s0, s1, t0, t1, a, b) => { const q = bx(s0, s1, t0, t1); tb.prism(q, U + a, U + b); solids.castle.push({ q: ccw(q), z0: U + a, z1: U + b }); }; bk(.3, .36, .62, .8, .38, .46); for (const t of [.63, .78]) tb.prism(bx(.31, .35, t, t + .01), U, U + .38); bk(.62, .68, .62, .8, .38, .46); for (const t of [.63, .78]) tb.prism(bx(.63, .67, t, t + .01), U, U + .38); bk(.08, .15, .3, .55, 0, .6); } }
+
+  skub(pm, GZ);
 
   // ----- østfløjen. Døre ved y 696 og 883 er vist på planen
   const xw = y => 1087 + (y - 375) * .0281, xe = y => 1215 + (y - 375) * .034, strip = (y0, y1, a = xw, b = xe) => pt([[a(y0), y0], [b(y0), y0], [b(y1), y1], [a(y1), y1]]), k = v => () => v;
   const hallQ = [[1067, 358], [1240, 350], [1251, 756], [1079, 760]], chapQ = [[1079, 760], [1251, 756], [1262, 1050], [1086, 1066]], yard = y => 1067 + (y - 358) * .0268;
   lime = S.to('white'); limeFrom = UP;
-  house(S, hallQ, [1.2, 2.05, .5, 1.3], H.wing, 1.45, 'brick', 'thatch', true, [[], eastWin, [door(1150, 758, 1, UP)], [door(yard(696), 696, 1.1), ...[440, 520, 580].map(y => win(yard(y), y, .5, 1.3, .9)), ...[410, 470, 530, 580, 655].map(y => win(yard(y), y, .9, UP + .9, 2))]], true, [.067, .634]);
-  house(S, chapQ, [0, 2.05, 1, 1.3], H.wing, 1.45, 'brick', 'tile', true, [[], eastWin, [], [door(yard(883), 883, 1.1), door(yard(1028), 1028, .9, UP, 2), win(yard(800), 800, .5, 1.3, .9), win(yard(955), 955, .5, 1.3, .9), ...[800, 890, 960].map(y => win(yard(y), y, .9, UP + .9, 2))]], true, [.93]);
-  { const t = ryg(hallQ, 1, H.wing, 1.45) - .5, t2 = ryg(chapQ, 1, H.wing, 1.45) - .5; kamin(S, P(1154, 376), [0, -1], UP, t, { w: 1.9 }); kamin(S, P(1161, 607.7), [0, 1], UP, t, { w: 1.7 }); kamin(S, P(1161, 612.3), [0, -1], UP, t); kamin(S, P(1173, 1043), [.05, 1], UP, t2, { w: 1.3 }); tb.prism(pt(rect(1158, 600, 1164, 606)), 0, UP - .25); }      // ildstederne sidder lige under skorstenene
+  house(S, hallQ, [1.2, 2.05, .5, 1.3], H.wing, .82, 'brick', 'thatch', true, [[], eastWin, [door(1150, 758, 1, UP)], [door(yard(696), 696, 1.1), ...[440, 520, 580].map(y => win(yard(y), y, .5, 1.3, .9)), ...[410, 470, 530, 580, 655].map(y => win(yard(y), y, .9, UP + .9, 2))]], true, [.067, .634]);
+  house(S, chapQ, [0, 2.05, 1, 1.3], H.wing, .82, 'brick', 'tile', true, [[], eastWin, [], [door(yard(883), 883, 1.1), win(yard(800), 800, .5, 1.3, .9), win(yard(955), 955, .5, 1.3, .9), ...[800, 890, 960].map(y => win(yard(y), y, .9, UP + .9, 2))]], true, [.93]);
+  { const t = ryg(hallQ, 1, H.wing, .82) - .5, t2 = ryg(chapQ, 1, H.wing, .82) - .5; kamin(S, P(1154, 376), [0, -1], UP, t, { w: 1.9 }); kamin(S, P(1161, 607.7), [0, 1], UP, t, { w: 1.7 }); kamin(S, P(1161, 612.3), [0, -1], UP, t); kamin(S, P(1173, 1043), [.05, 1], UP, t2, { w: 1.3 }); tb.prism(pt(rect(1158, 600, 1164, 606)), 0, UP - .25); }      // ildstederne sidder lige under skorstenene
   part(b2, [xw(610), 610], [xe(610), 610], .3, 0, UP - .25, [door(1150, 610)]); part(b2, [xw(731), 731], [xe(731), 731], .5, 0, UP - .25, [door(1128, 731, 1)]);
   block(b2, strip(735, 750, xw, k(1117)), 0, UP - .25); part(b2, [xw(848), 848], [xe(848), 848], .7, 0, UP - .25, [door(1150, 848)]); part(b2, [xw(916), 916], [xe(916), 916], .6, 0, UP - .25, [door(1150, 916)]);
   stairs(st, P(1134, 743), P(1213, 743), 1, 0, UP); floor(wd, strip(366, 735), UP); floor(wd, strip(735, 750, xw, k(1170)), UP); floor(wd, strip(735, 750, k(1213), xe), UP); floor(wd, strip(750, 1052), UP);
@@ -377,9 +422,9 @@ export function buildCastle(mats) {
   // ----- fruerstuefløjen. To døre fra gården er vist på planen, dør 5 er tilmuret
   { const yn = x => 1086 - (x - 390) * .1024, ys = x => 1176 - (x - 395) * .0653, yo = x => 1068 - (x - 390) * .1024, F = 3.7, col = (x0, x1, a = yn, b = ys) => pt([[x0, a(x0)], [x1, a(x1)], [x1, b(x1)], [x0, b(x0)]]);
     lime = S.to('white'); limeFrom = F;
-    house(S, PLAN.frue, [1.1, .9, 1.3, .45], H.frue, 1.4, 'brick2', 'tile', false, [[door(507, yo(507), 1.1), door(651, yo(651), 1.1), win(750, yo(750), .4, 1.3, .8), win(575, yo(575), .4, 1.3, .8), ...[440, 520, 590, 670, 735].map(x => win(x, yo(x), .9, F + .9, 1.8))], [], [...southWin, privy], []], true, [.546]);
+    house(S, PLAN.frue, [1.1, .9, 1.3, .45], H.frue, .9, 'brick2', 'tile', false, [[door(507, yo(507), 1.1), door(651, yo(651), 1.1), win(750, yo(750), .4, 1.3, .8), win(575, yo(575), .4, 1.3, .8), ...[440, 520, 590, 670, 735].map(x => win(x, yo(x), .9, F + .9, 1.8))], [door(818.6, 1136, 1.15, F)], [...southWin, privy], []], true, [.546]);
     part(b2, [478, yn(478)], [488, ys(488)], 1.1, 0, F - .25, [door(484, 1125)]); part(b2, [624, yn(624)], [636, ys(636)], 1.1, 0, F - .25);
-    part(S.to('white'), [478, yn(478)], [478, ys(478)], .3, F, H.frue, [door(478, 1115, 1, F)]); part(S.to('white'), [624, yn(624)], [636, ys(636)], .3, F, H.frue, [door(634, 1145, 1, F)]); { const t = ryg(PLAN.frue, 0, H.frue, 1.4); kamin(S, P(627.5, 1112), [-1, .06], F, t - .5); const k = kamin(S, P(766, 1066), [-1, .06], F, t - 2, { bag: .95 }); b1.prism(pt(rect(766, 1055, 788, 1077)), 2.2, F); stack(S, k, gateU, t - 3.6, t + 1.7); }
+    part(S.to('white'), [478, yn(478)], [478, ys(478)], .3, F, H.frue, [door(478, 1115, 1, F)]); part(S.to('white'), [624, yn(624)], [636, ys(636)], .3, F, H.frue, [door(634, 1145, 1, F)]); { const t = ryg(PLAN.frue, 0, H.frue, .9); kamin(S, P(627.5, 1112), [-1, .06], F, t - .5); const k = kamin(S, P(766, 1066), [-1, .06], F, t - 2, { bag: .95 }); b1.prism(pt(rect(766, 1055, 788, 1077)), 2.2, F); stack(S, k, gateU, t - 3.6, t + 1.7); }
     lime = null;
     stairs(wd, P(772, ys(772) - 9), P(690, ys(690) - 9), 1, 0, F); floor(wd, col(396, 690), F); floor(wd, col(690, 734, yn, x => ys(x) - 18), F); floor(wd, col(734, 800), F);
     box(b1, 764, 1050, 790, 1082, 0, 2.2); box(S.to('dark'), 763, 1056, 764, 1078, 0, 1.4, false); for (const y of [1052, 1078]) box(b1, 750, y, 764, y + 4, 0, 1.4); box(b1, 748, 1050, 764, 1084, 1.4, 2.2); fire(757, 1067, .05, .42, 9);
@@ -394,9 +439,9 @@ export function buildCastle(mats) {
     box(wd, 560, 1075, 600, 1100, F, F + .55); box(S.to('cloth'), 561, 1076, 599, 1099, F + .55, F + .66, false); table(515, 1085, 540, 1100, F); bench(597, 1104, 602, 1122, F); box(tb, 560, 1150, 585, 1162, F, F + .55); box(tb, 415, 1095, 445, 1108, F, F + .6); }
 
   // ----- køkkenfløjen. Ildsted, skillemur og stolper er vist på planen, døren er gæt
-  { house(S, PLAN.kitchen, [1, .8, .5, .9], H.kitchen, 1.35, 'brick2', 'tile', true, [[], [door(386, 950, 1.2), ...[680, 770, 850, 1030].map(y => win(378 + (y - 638) * .0258, y, .7, 1.5, 1.2)), ...[700, 785, 905, 1010, 1110].map(y => win(378 + (y - 638) * .0258, y, .6, KL + .85, 1.2))], [], []], true, [.077]);
+  { house(S, PLAN.kitchen, [1, .8, .5, .9], H.kitchen, .95, 'brick2', 'tile', true, [[], [door(386, 950, 1.2), ...[680, 770, 850, 1030].map(y => win(378 + (y - 638) * .0258, y, .7, 1.5, 1.2)), ...[700, 785, 905, 1010, 1110].map(y => win(378 + (y - 638) * .0258, y, .6, KL + .85, 1.2))], [], []], true, [.077]);
     part(b2, [262, 725], [343, 723], .9, 0, 3.2); box(b2, 262, 826, 334, 894, 0, .5); for (const [x, y] of [[329, 831], [329, 889]]) box(b2, x - 6, y - 6, x + 6, y + 6, .5, 2.3);
-    const lo = pt(rect(262, 822, 337, 898)), hi = pt(rect(285, 846, 309, 872)); lo.forEach((a, i) => b2.face([...a, 2.3], [...lo[(i + 1) % 4], 2.3], [...hi[(i + 1) % 4], 3.2], [...hi[i], 3.2])); b2.prism(hi, 3.2, 14.2); solids.castle.push({ q: ccw(hi), z0: KL - .2, z1: 9 }); fire(300, 860, .55, .9, 14);
+    const lo = pt(rect(262, 822, 337, 898)), hi = pt(rect(285, 846, 309, 872)); lo.forEach((a, i) => b2.face([...a, 2.3], [...lo[(i + 1) % 4], 2.3], [...hi[(i + 1) % 4], 3.2], [...hi[i], 3.2])); b2.prism(hi, 3.2, 12.4); solids.castle.push({ q: ccw(hi), z0: KL - .2, z1: 9 }); fire(300, 860, .55, .9, 14);
     box(b2, 277, 737, 288, 812, 0, .8); box(wd, 275, 736, 290, 813, .8, .88); { const q = pt([[269, 903], [281, 903], [287, 1042], [277, 1042]]); block(b2, q, 0, .8); wd.prism(pt([[268, 902], [283, 902], [289, 1043], [276, 1043]]), .8, .88); } for (const [x, y] of [[311, 979], [316, 1027], [344, 1150]]) box(tb, x - 2.5, y - 2.5, x + 2.5, y + 2.5, 0, KL - .42);
     box(b2, 268, 662, 305, 700, 0, 1.7); S.to('dark').prism(pt(rect(305, 674, 306, 688)), .7, 1.3); table(325, 1060, 345, 1120); table(360, 676, 373, 712);
     { const t = ryg(PLAN.kitchen, 1, H.kitchen, 1.35) - .5; box(b2, 305, 672, 319, 690, 0, .7); S.to('dark').prism(pt(rect(304.8, 674, 306, 688)), .7, 1.3); for (const y of [668, 690]) box(b2, 305, y, 319, y + 4, 0, 1.6); const a = pt(rect(303, 667, 321, 695)), b = pt(rect(306, 674, 320, 688)); b2.prism(a, 1.6, 1.75); a.forEach((p, i) => { const j = (i + 1) % 4; b2.face([...p, 1.75], [...a[j], 1.75], [...b[j], 2.8], [...b[i], 2.8]); }); b2.prism(b, 2.8, t); fire(312, 681, .7, .26, 7); } for (const [x, y] of [[328, 1166], [342, 1166], [356, 1164], [352, 662], [338, 662]]) barrel(x, y);
@@ -432,7 +477,7 @@ export function buildCastle(mats) {
     const huller = [[125, 161, 0, [[0, 2.1]]], [262.8, 267.2, 7, [[1.5, 2.25], [5.9, 6.7]]], [297.8, 302.2, 7, [[4.1, 4.8]]], [332.8, 337.2, 7, [[1.5, 2.25], [5.9, 6.7]]]], mur = (a, b, ia, ib, z) => { let l = -5; for (const [u, v] of [...z, [FL, 0]]) { if (u - l > .01) block(b1, [p(a, R0), p(b, R0), p(ib, R1), p(ia, R1)], l, u); l = v; } };
     huller.forEach(([a, b, sp, z], i) => { mur(a, b, a - sp, b + sp, z); const [c, , sq] = huller[(i + 1) % 4], e = c + (c < b ? 360 : 0), k = Math.ceil((e - b) / 11), ia = b + sp, ib = e - sq; for (let m = 0; m < k; m++) mur(b + (e - b) * m / k, b + (e - b) * (m + 1) / k, ia + (ib - ia) * m / k, ia + (ib - ia) * (m + 1) / k, []); });
     for (let i = 0; i < 36; i++) { const a = i * 10, q = seg(a, a + 10, R2, R0); block(b1, q, FL, FL + 1.05); if (i % 3) block(b1, q, FL + 1.05, FL + 1.9); block(b1, q, FL + 1.9, FL + 2.35); tb.prism(seg(a, a + 10, R2 - .1, R0 + .42), FL + 2.27, FL + 2.41); }
-    const e = ring(x, y, 3.2), z0 = FL + 2.37, top = FL + 8.75; e.forEach((a, i) => { const b = e[(i + 1) % e.length], c = lerp2([x, y], a, .97), d = lerp2([x, y], b, .97); S.to('tile').face([...a, z0], [...b, z0], [x, y, top]); wd.face([...c, z0 + .02], [...d, z0 + .02], [x, y, top - .2]); eaves.push([[...a, z0], [...b, z0]]); });
+    const e = ring(x, y, 3.2), z0 = FL + 2.37, top = FL + 5.8; e.forEach((a, i) => { const b = e[(i + 1) % e.length], c = lerp2([x, y], a, .97), d = lerp2([x, y], b, .97); S.to('tile').face([...a, z0], [...b, z0], [x, y, top]); wd.face([...c, z0 + .02], [...d, z0 + .02], [x, y, top - .2]); eaves.push([[...a, z0], [...b, z0]]); });
     for (const a of [20, 110]) tb.prism(sq([x, y], [Math.cos(a * g), Math.sin(a * g)], 5, .16), FL + 2.3, FL + 2.46); tb.prism(ring(x, y, .08, 8), FL + 2.4, top - .2); tb.prism(ring(x, y, .05, 6), top - .3, top + 1.6); S.to('dark').face([x, y, top + 1.5], [x + .9, y + .35, top + 1.25], [x, y, top + .95]);
     // vindeltrappen: fuld bredde op til 4,9 m, derefter smal, så der bliver gulv rundt om trappehullet
     floor(st, ring(x, y, 1.9), .03, .1); const A0 = 173, n = 36, da = 25, dz = FL / n; st.prism(ring(x, y, .16, 12), 0, FL + 1.05); solids.castle.push({ q: ring(x, y, .16, 8), z0: 0, z1: FL + 1.05 });
@@ -446,7 +491,7 @@ export function buildCastle(mats) {
 
   // smedjens esse i forgården
   box(b2, 465, 1328, 490, 1360, 0, .8); fire(477, 1344, .8, .35, 7);
-  const g = S.group(mats), t = T.group(mats), court = new Set3(); court.to('court').poly(EDGE, 0, SKAKT);
+  const g = S.group(mats), t = T.group(mats), court = new Set3(); court.to('court').poly(EDGE, 0, SKAKT); court.to('court').hul(inset(G, .4)); nedIRampe(court.to('court'));
   return { body: g, tower: t, skriver: Y.group(mats), yard: court.group(mats) };
 }
 
@@ -477,8 +522,8 @@ export const ROOMS = [
   { name: 'Skriverstuens gang', chip: 0, q: X4(553, 290, 631, 396), z: 0, at: [580, 360], text: 'Skillemurene er vist på planen. Døre og trappe er gæt.' },
   { name: 'Skriverstuens loft', chip: 0, q: X4(553, 290, 731, 396), z: 3.1, at: [660, 350], text: 'Overetagen er et gæt.' },
   { name: 'Småhusene', chip: 1, q: X4(262, 318, 553, 608), z: 0, at: [350, 385], look: [500, 365, 1.2], text: 'Et hus og et bindingsværkshus mod vest. Åbningen i hjørnet og stolpestenene er vist på planen. Brugen er ukendt.' },
-  { name: 'Porttårnets vagtrum', chip: 1, m: [.38, .92, .13, .91], z: 0, st: [.6, .35], text: 'Rummet ved siden af gennemkørslen, med åbninger som på planen. Trappen er et gæt.' },
-  { name: 'Portkammeret', chip: 0, m: [.05, .95, .05, .95], z: 4.55, st: [.4, .5], text: 'Rummet over porten. Hele etagen er et gæt.' },
+  { name: 'Porttårnets vagtrum', chip: 1, m: [.38, .92, .13, .91], z: GZ, st: [.6, .35], text: 'Rummet ved siden af gennemkørslen, med åbninger som på planen. Trappen er et gæt.' },
+  { name: 'Portkammeret', chip: 0, m: [.05, .95, .05, .95], z: 4.55 + GZ, st: [.4, .5], text: 'Rummet over porten. Hele etagen er et gæt.' },
   { name: 'Det runde tårn', chip: 1, q: ring(...P(...PLAN.round), 1.9), z: 0, at: [1290, 1269], look: [1284, 1292, 1.2], text: 'Hjørnetårnet med dør fra forgården, som på planen. Vindeltrappen op til etagen under taget er et gæt.' },
   { name: 'Det runde tårn, øverst', chip: 0, q: ring(...P(...PLAN.round), 2.3), z: RUNDT, at: [1326, 1273], look: [1303, 1310, RUNDT + 1.3], text: 'Vagtpost under kegletaget. Åbningerne hele vejen rundt følger bogens skitse. Etagen er et gæt.' },
   { name: 'Hjørnetårnet', chip: 1, q: insets(pt(PLAN.north), [2, 2.2, 1.1, 1.1]), z: 0, at: [1165, 300], look: [1215, 270, 1.6], text: 'Tårnet mod nord. Planen viser resterne, og tegningen i bogen viser det med brystværn. Trapperne op til vægtergangen er gæt.' },
@@ -486,21 +531,25 @@ export const ROOMS = [
   { name: 'Hjørnetårnet, vagtrum', chip: 0, q: insets(pt(PLAN.north), [.9, .9, 1.1, 1.1]), z: 7.5, at: [1162, 262], text: 'Herfra er der dør ud til den overdækkede vægtergang.' },
   { name: 'Tårnets underetage', chip: 0, q: pt([[915, 1068], [1015, 1048], [1032, 1142], [938, 1160]]), z: KLD, at: [968, 1100], look: [985, 1062, KLD + 1.5], text: 'Bunden af tårnet. Gulvet er det øverste lag af fundamentets kampesten. Dybden, trappen og tønderne er gæt.' },
   { name: 'Tårnets øvre kælder', chip: 0, q: pt([[915, 1068], [1015, 1048], [1032, 1142], [938, 1160]]), z: 0, at: [968, 1100], look: [1000, 1062, 1.6], text: 'Planen viser smalle lysåbninger, men ingen dør. Man må være kommet ned oppefra.' },
-  { name: 'Hovedtårnet, 1. etage', chip: 1, q: pt([[915, 1068], [1015, 1048], [1032, 1142], [938, 1160]]), z: UP, at: [985, 1095], look: [955, 1150, UP + 2], text: 'Indgangen fra østfløjens overetage er et gæt. Tårnet havde tre etager over en høj kælder.' },
-  { name: 'Hovedtårnet, 2. etage', chip: 0, q: pt([[915, 1068], [1015, 1048], [1032, 1142], [938, 1160]]), z: 9.5, at: [985, 1095], text: 'Etagen er kendt fra bjælkehuller i ruinen, men højden er et gæt.' },
-  { name: 'Hovedtårnet, 3. etage', chip: 0, q: pt([[915, 1068], [1015, 1048], [1032, 1142], [938, 1160]]), z: 15.2, at: [985, 1095], text: 'Øverste etage under udkigsposten.' },
+  { name: 'Hovedtårnet, 1. etage', chip: 1, q: pt([[915, 1068], [1015, 1048], [1032, 1142], [938, 1160]]), z: UP, at: [985, 1095], look: [955, 1150, UP + 2], text: 'Indgangen lå i 1. sals højde og kom fra fruerstuen. Tårnet havde tre etager over en høj kælder.' },
+  { name: 'Hovedtårnet, 2. etage', chip: 0, q: pt([[915, 1068], [1015, 1048], [1032, 1142], [938, 1160]]), z: ETAGER[0], at: [985, 1095], text: 'Etagen er kendt fra bjælkehuller i ruinen, men højden er et gæt.' },
+  { name: 'Hovedtårnet, 3. etage', chip: 0, q: pt([[915, 1068], [1015, 1048], [1032, 1142], [938, 1160]]), z: ETAGER[1], at: [985, 1095], text: 'Øverste etage. Loftet var en hvælving, som kunne bære taget og måske kastemaskiner. Hvælvingens form er et gæt.' },
 ].map(r => ({ ...r, ...(r.name.startsWith('Skriverstue') ? { aar: 1500 } : {}), q: r.q ?? [gp(r.m[0], r.m[2]), gp(r.m[1], r.m[2]), gp(r.m[1], r.m[3]), gp(r.m[0], r.m[3])], pos: r.st ? gp(...r.st) : P(...r.at), aim: r.look ? [...P(r.look[0], r.look[1]), r.look[2]] : null }));
 
 // ---------- broen ----------
+// alt på broen følger vejens hældning
+const skraa = (S, f) => { for (const k in S.b) { const q = S.b[k].p; for (let j = 0; j < q.length; j += 3) q[j + 1] += f(Math.max(-9.6, lateral(q[j], -q[j + 2])[1])); } };
 export function buildBridge(mats) {
+  const nb = solids.both.length;
   const S = new Set3(), at = (l, t) => add(add(gateMid, gateU, l), gateN, t), bx = (l0, l1, t0, t1) => [at(l0, t0), at(l1, t0), at(l1, t1), at(l0, t1)];
   const D = 4.7, W = 2.3, p = (l, t, z) => [...at(l, t), z], B = S.to('brick'); S.to('stone').prism(bx(-W, W, -11, -.02), -.55, .05); S.to('stone').prism(bx(-W, W, D, BRIDGE), -.12, .05);
   // murværket: tre spidse buer mellem piller, som på tegningerne
-  const ribs = [[D, D + 1.7], [D + 6.9, D + 8.5], [D + 13.7, D + 15.3], [D + 19.4, BRIDGE]]; for (const [a, b] of ribs) B.prism(bx(-W, W, a, b), -9, -1.1); for (let k = 0; k < 3; k++) { const t0 = ribs[k][1], t1 = ribs[k + 1][0], c = (t0 + t1) / 2, R = (t1 - t0) / 2, hi = -.95, lo = [-4.4, -4.1, -3.2][k], N = 12, y = t => lo + (hi - lo) * Math.pow(1 - Math.abs((t - c) / R) ** 1.8, .7); for (let i = 0; i < N; i++) { const a = t0 + (t1 - t0) * i / N, b = t0 + (t1 - t0) * (i + 1) / N; B.one(p(-W, b, y(b)), p(-W, a, y(a)), p(-W, a, -.1), p(-W, b, -.1)); B.one(p(W, a, y(a)), p(W, b, y(b)), p(W, b, -.1), p(W, a, -.1)); B.face(p(-W, a, y(a)), p(W, a, y(a)), p(W, b, y(b)), p(-W, b, y(b))); } } for (const [a, b] of ribs) B.prism(bx(-W, W, a, b), -1.1, -.1);
+  const ribs = [[D, D + 1.4], [D + 5.1, D + 6.4], [D + 10, D + 11.3], [D + 14.6, BRIDGE]]; for (const [a, b] of ribs) B.prism(bx(-W, W, a, b), -9, -1.1); for (let k = 0; k < 3; k++) { const t0 = ribs[k][1], t1 = ribs[k + 1][0], c = (t0 + t1) / 2, R = (t1 - t0) / 2, hi = -.95, lo = [-4.4, -4.1, -3.2][k], N = 12, y = t => lo + (hi - lo) * Math.pow(1 - Math.abs((t - c) / R) ** 1.8, .7); for (let i = 0; i < N; i++) { const a = t0 + (t1 - t0) * i / N, b = t0 + (t1 - t0) * (i + 1) / N; B.one(p(-W, b, y(b)), p(-W, a, y(a)), p(-W, a, -.1), p(-W, b, -.1)); B.one(p(W, a, y(a)), p(W, b, y(b)), p(W, b, -.1), p(W, a, -.1)); B.face(p(-W, a, y(a)), p(W, a, y(a)), p(W, b, y(b)), p(-W, b, y(b))); } } for (const [a, b] of ribs) B.prism(bx(-W, W, a, b), -1.1, -.1);
   for (const s of [-1, 1]) { const q = bx(s * W, s * 1.88, D, BRIDGE); B.prism(q, -.1, .95); S.to('stone').prism(bx(s * (W + .05), s * 1.83, D - .03, BRIDGE + .03), .95, 1.05); B.prism(bx(s * (W + .08), s * 1.8, BRIDGE - .7, BRIDGE), -.1, 1.25); S.to('stone').prism(bx(s * (W + .14), s * 1.74, BRIDGE - .76, BRIDGE + .06), 1.25, 1.37); solids.both.push({ q: ccw(bx(s * W, s * 1.9, .1, BRIDGE)), z0: -1, z1: .95 }); }
   // vindebroen: planker på bjælker, hængslet ved porten, med kæder op til nichen
   { const w = 1.72, N = 21; for (let i = 0; i < N; i++) { const a = .02 + i * D / N; S.to('wood').prism(bx(-w, w, a + .008, a + D / N - .008), -.02, .05); } for (const l of [-1.5, -.5, .5, 1.5]) S.to('timber').prism(bx(l - .1, l + .1, 0, D + .12), -.24, -.02); S.to('timber').prism(bx(-w, w, D - .3, D - .1), -.4, -.24);
     for (const s of [-1, 1]) { const a = p(s * 1.62, D - .25, .05), b = p(s * 1.72, .06, 4.62), n = 22, c = f => [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * f - (k === 2 ? .3 * Math.sin(f * 3.1416) : 0)); for (let i = 0; i < n; i++) { const e = c(i / n), g = c((i + 1.12) / n), r = i % 2 ? [gateU[0] * .035, gateU[1] * .035, 0] : [0, 0, .035]; S.to('dark').face(e.map((v, k) => v - r[k]), g.map((v, k) => v - r[k]), g.map((v, k) => v + r[k]), e.map((v, k) => v + r[k])); } S.to('dark').prism(bx(s * 1.62 - .07, s * 1.62 + .07, D - .32, D - .18), .05, .12); } }
+  skraa(S, rampe); for (const k of solids.both.slice(nb)) { k.z0 += GZ - 1.5; k.z1 += GZ; }
   for (let i = 0; i < 4; i++) S.to('court').one(...[[-1.9, 0], [-1.9, 1], [1.9, 1], [1.9, 0]].map(([l, k]) => { const p = at(l, BRIDGE - .4 + (i + k) * 1.6); return [...p, terrain(...p) + .09]; }));
   return S.group(mats);
 }
@@ -510,15 +559,19 @@ export function buildBridgeNow(mats) {
   const S = new Set3(), at = (l, t) => add(add(gateMid, gateU, l), gateN, t), up = (B, l0, l1, t0, t1, z) => B.one([...at(l0, t0), z(l0, t0)], [...at(l0, t1), z(l0, t1)], [...at(l1, t1), z(l1, t1)], [...at(l1, t0), z(l1, t0)]), mid0 = .2, half = 1.5, N = 29, r = rnd(41);
   for (let i = 0; i < N; i++) { const w = (DECK + .5) / N, t = -.25 + i * w, z = .09 + r() * .012, e = r() * .05, q = [at(mid0 - half - e, t + .007), at(mid0 + half + r() * .05, t + .007), at(mid0 + half + r() * .05, t + w - .007), at(mid0 - half - e, t + w - .007)]; S.to('planke').prism(q, z - .06, z); }
   for (const l of [-1.25, 0, 1.25]) S.to('timber').prism([at(mid0 + l - .11, -.2), at(mid0 + l + .11, -.2), at(mid0 + l + .11, DECK + .2), at(mid0 + l - .11, DECK + .2)], -.24, .02);
-  const c = () => 0, w = t => 2.75 - .4 * sm(BRIDGE - 4, BRIDGE + 5, t), base = (l, t) => { const k = sm(BRIDGE - 6, BRIDGE + 1, t), p = at(l, t); return .02 * (1 - k) + k * (terrain(...p) + .10); };
+  const c = () => 0, w = t => 2.75 - .4 * sm(BRIDGE - 4, BRIDGE + 5, t), base = (l, t) => { const k = sm(BRIDGE - 6, BRIDGE + 1, t), p = at(l, t); return .02 * (1 - k) + k * (terrain(...p) + .10 - rampeNu(t)); };
   const road = (l, t) => { const p = at(l, t), f = (l - c(t)) / w(t); return base(l, t) + .13 * (1 - f * f) - .05 + noise(p[0] * 1.7, p[1] * 1.7, 12) * .035 + noise(p[0] * 4.3, p[1] * 4.3, 13) * .018; };
   for (let t = DECK; t < BRIDGE + 5.5; t += t < 40 ? .5 : 1.5) { const d = t < 40 ? .5 : 1.5, m = 11; for (let k = 0; k < m; k++) { const l = (q, i) => c(q) + (i / m * 2 - 1) * w(q), v = (q, i) => [...at(l(q, i), q), road(l(q, i), q)]; S.to('vej').one(v(t, k), v(t + d, k), v(t + d, k + 1), v(t, k + 1)); } }
   // dæmningens græsskråninger
-  const bank = (s, k, t) => { const l = s * (w(t) - .1 + k * 9.5), p = at(l, t); return [...p, -.06 - 8.4 * (k < 1 ? k * (.75 + .25 * k) : 1) + noise(p[0] * .35, p[1] * .35, 15) * .5 * Math.min(1, k * 3)]; };
+  const bank = (s, k, t) => { const l = s * (w(t) - .1 + k * 9.5), p = at(l, t); return [...p, -.06 - 3.9 * (k < 1 ? k * (.75 + .25 * k) : 1) + noise(p[0] * .35, p[1] * .35, 15) * .5 * Math.min(1, k * 3)]; };
   for (const s of [-1, 1]) for (let t = DECK; t < BRIDGE + 5; t += 1.2) for (let k = 0; k < 7; k++) { const a = bank(s, k / 7, t), b = bank(s, (k + 1) / 7, t), d = bank(s, k / 7, t + 1.2), e = bank(s, (k + 1) / 7, t + 1.2); s > 0 ? S.to('grassBaked').one(a, d, e, b) : S.to('grassBaked').one(b, e, d, a); }
   { const e = k => bank(-1, k, DECK), f = k => bank(1, k, DECK); for (let k = 0; k < 7; k++) S.to('stone').face(e((k + 1) / 7), e(k / 7), f(k / 7), f((k + 1) / 7)); }        // dæmningens ende ind mod porten
+  skraa(S, rampeNu);
+  // mindestenen over C.M. Smidt foran ruinen, muret af munkesten. Formen er skønnet
+  { const c = at(9.5, BRIDGE + 5), Z = terrain(...c), b = (w, d, z0, z1, m) => S.to(m).prism([at(9.5 - w, BRIDGE + 5 - d), at(9.5 + w, BRIDGE + 5 - d), at(9.5 + w, BRIDGE + 5 + d), at(9.5 - w, BRIDGE + 5 + d)], Z + z0, Z + z1); b(.75, .45, -.4, .22, 'stone'); b(.55, .3, .22, 1.35, 'brick2'); b(.63, .37, 1.35, 1.45, 'stone'); S.to('lime').prism([at(9.15, BRIDGE + 5.29), at(9.85, BRIDGE + 5.29), at(9.85, BRIDGE + 5.33), at(9.15, BRIDGE + 5.33)], Z + .65, Z + 1.1); }
+  { const c = ENU(46, 6), Z = terrain(...c); for (let k = 0; k < 11; k++) { const a = k * .57 + .2, r0 = 1.35 + noise(k, 2, 3) * .15, p = [c[0] + Math.cos(a) * r0, c[1] + Math.sin(a) * r0], s = .2 + .1 * noise(k, 7, 3); S.to('stone').prism([[p[0] - s, p[1] - s * .8], [p[0] + s, p[1] - s], [p[0] + s * .8, p[1] + s], [p[0] - s, p[1] + s * .8]], Z - .3, Z + .14 + .06 * noise(k, 1, 1)); } }
   // pigstensstien gennem porten og ind i forgården
-  for (let t = -.3; t > -17; t -= .5) up(S.to('vej'), mid0 - .75 + noise(t, 1, 3) * .12, mid0 + .75 + noise(t, 5, 3) * .12, t - .5, t, (l, q) => .035 + noise(l * 3, q * 3, 6) * .02);
+  for (let t = -.3; t > -17; t -= .5) { const g = q => mid0 + svingUd(q), v = (e, q) => { const l = g(q) + e * .75 + noise(q, e + 3, 3) * .12; return [...at(l, q), korridor(l, Math.min(q, -9.1)) + (q > -9.1 ? rampe(q) - korridor(l, -9.1) : 0) + .045 + noise(l * 3, q * 3, 6) * .02]; }; S.to('vej').one(v(-1, t - .5), v(-1, t), v(1, t), v(1, t - .5)); }
   return S.group(mats);
 }
 
@@ -555,11 +608,12 @@ export function buildRuin(mats) {
   { const m = (q, h) => rubble(ccw(pt(q)), top(h), 'stone', .4); m([[738, 361], [820, 357], [824, 371], [742, 380]], .35); m([[939, 268], [971, 266], [973, 313], [942, 315]], .3); m([[1024, 619], [1050, 619], [1050, 627], [1024, 629]], .25); m([[1043, 627], [1050, 627], [1050, 637], [1043, 637]], .25); m([[1064, 1187], [1087, 1183], [1096, 1194], [1048, 1204]], .3); m([[1128, 247], [1141, 246], [1144, 352], [1131, 353]], .4); }
   for (const y of [610, 740, 850, 915]) low([1080, y], [1245, y - 6], .8, .3);
   const bi = (s, t) => add(add(G[3], sub(G[2], G[3]), s), sub(add(G[0], sub(G[1], G[0]), s), add(G[3], sub(G[2], G[3]), s)), t);
+  const pm = maerk(S);
   // porttårnet: fronten står kun til jordhøjde, siderne stiger indad, bagmuren er lav med åbning til venstre
   const slope = (x, y) => { const t = dot(sub([x, y], gateMid), gateN) / -9.6; return .06 + 1.35 * sm(.12, .95, t) + noise(x * .9, y * .9, 8) * .16 + noise(x * 2.6, y * 2.6, 9) * .1; }, flat = (x, y) => .07 + Math.abs(noise(x * 2.4, y * 2.4, 4)) * .14;
   const gb = (a, b, c, d) => [bi(a, c), bi(b, c), bi(b, d), bi(a, d)], a0 = .10, a1 = .35;
   S.to('brick').prism(G, -9, -.03); for (const [q, f] of [[gb(0, .1, 0, 1), slope], [gb(.91, 1, 0, 1), slope], [gb(0, a0, 0, .07), flat], [gb(a1, 1, 0, .08), flat], [gb(.1, .16, .91, 1), top(.75)], [gb(.36, .91, .91, 1), top(.8)]]) { rubble(q, f, 'ruin', .4, -.5); if (f !== flat) solids.ruin.push(ccw(q)); }
-  const grassy = new Set3(); grassy.to('grassBaked').poly(ccw(G), 0); grassy.to('grassBaked').poly(EDGE, .01, SKAKT);
+  skub(pm, GZ); const grassy = new Set3(), gb0 = grassy.to('grassBaked'); gb0.poly(ccw(G), GZ); { const n = gb0.p.length; gb0.poly(EDGE, .01, SKAKT); gb0.hul(inset(G, .4), n); nedIRampe(gb0, n); }
   { const [x, y] = P(...PLAN.round); S.to('stone').prism(ring(x, y, 2.7), -5, .8); solids.ruin.push(ring(x, y, 2.7)); }
   const g = S.group(mats); g.add(...grassy.group(mats).children); return g;
 }
@@ -567,7 +621,7 @@ export function buildRuin(mats) {
 // ---------- landskab ----------
 export function buildLand(mats) {
   const g = new THREE.Group(), N = 300, R = 640, pos = [], uv = [], idx = [], ax = i => { const s = 2 * i / (N - 1) - 1; return R * Math.abs(s) ** 2.05 * Math.sign(s); };
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = ax(i) - 12, y = ax(j) - 5, z = terrain(x, y); pos.push(x, z, -y); uv.push(x, y); if (i < N - 1 && j < N - 1) { const k = j * N + i; idx.push(k, k + 1, k + N + 1, k, k + N + 1, k + N); } }
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = ax(i) - 12, y = ax(j) - 5, z = mainland(x, y) > SEA - 9 ? SEA - 9 : tid.aar !== 1313 && polyDist([x, y], EDGE) <= 0 && polyDist([x, y], ccw(G)) < 3 ? GZ - .5 : terrain(x, y) - (polyDist([x, y], EDGE) < -1.5 && Math.hypot(x, y) > 11 ? .3 : 0); pos.push(x, z, -y); uv.push(x, y); if (i < N - 1 && j < N - 1) { const k = j * N + i; idx.push(k, k + 1, k + N + 1, k, k + N + 1, k + N); } }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx.filter((_, i) => { const t = i - i % 3; return pos[idx[t] * 3 + 1] > SEA - 6 || pos[idx[t + 1] * 3 + 1] > SEA - 6 || pos[idx[t + 2] * 3 + 1] > SEA - 6; })); geo.computeVertexNormals();
   const land = new THREE.Mesh(geo, mats.grass); land.receiveShadow = true; land.userData.mat = 'grass'; g.add(land);
   const sea = new THREE.Mesh(new THREE.CircleGeometry(6800, 96), mats.sea); sea.rotation.x = -Math.PI / 2; sea.position.y = SEA; sea.userData.mat = 'sea'; g.add(sea);
@@ -576,18 +630,20 @@ export function buildLand(mats) {
   strip(tail.map(r => row(r, [-2.4, -1.6, -.8, 0, .8, 1.6, 2.4], (r, l, p) => r.z + .11 * (1 - (l / 2.4) ** 2) + noise(p[0] * .8, p[1] * .8, 12) * .05)), 'landevej');
   // dæmningens skuldre: græs øverst, sten ned mod vandet
   for (const e of [-1, 1]) { const f = [2.3, 3.4, 4.8, 6.2, 8, 10.5].map(v => v * e), ls = e > 0 ? f : [...f].reverse(); strip(tail.map(r => row(r, ls, (r, l, p) => { const a = Math.abs(l), k = base(...p); return a < 2.5 ? r.z + .02 : Math.max(k < SEA ? -99 : k - .25, r.z - .1 - (a - 2.3) * .14 - Math.max(0, a - 5) * .55 + noise(p[0] * .4, p[1] * .4, 14) * .22); })), 'grass'); }
-  if (tid.aar === 1500) for (const q of PONDS) { const c = [0, 1].map(k => q.reduce((s, a) => s + a[k], 0) / 4), o = q.map(a => add(c, sub(a, c), 1.12)), G = new THREE.ShapeGeometry(new THREE.Shape(o.map(a => new THREE.Vector2(a[0], a[1])))); G.rotateX(-Math.PI / 2); const m = new THREE.Mesh(G, mats.sea); m.position.y = POND; m.userData.mat = 'sea'; g.add(m); }
+  if (nyere()) for (const q of PONDS) { const c = [0, 1].map(k => q.reduce((s, a) => s + a[k], 0) / q.length), o = q.map(a => add(c, sub(a, c), 1.03)), G = new THREE.ShapeGeometry(new THREE.Shape(o.map(a => new THREE.Vector2(a[0], a[1])))); G.rotateX(-Math.PI / 2); const m = new THREE.Mesh(G, mats.sea); m.position.y = POND; m.userData.mat = 'sea'; g.add(m); }
+  if (tid.aar === 2026) for (const [e, n, a, b, v, d] of [[23.5, 81, 14, 6, -.2, .16], [335, -28, 8, 22, .12, .12], [355, -89, 8, 24, .1, .12]]) {      // de tre små vandhuller, som kortet viser i dag
+    const o = Array.from({ length: 28 }, (_, i) => { const t = i / 28 * 6.283, k = 1 + .13 * noise(Math.cos(t) * 1.7 + e, Math.sin(t) * 1.7, 5), x = Math.cos(t) * a * k, y = Math.sin(t) * b * k; return ENU(e + x * Math.cos(v) - y * Math.sin(v), n + x * Math.sin(v) + y * Math.cos(v)); }), G = new THREE.ShapeGeometry(new THREE.Shape(o.map(p => new THREE.Vector2(p[0], p[1])))); G.rotateX(-Math.PI / 2); const m = new THREE.Mesh(G, mats.sea); m.position.y = o.map(p => terrain(...p)).sort((a, b) => a - b)[14] + d; m.userData.mat = 'sea'; g.add(m); }
   farLand(g, mats); painted(g, mats);
   const r = rnd(77), ball = new THREE.IcosahedronGeometry(1, 2); { const p = ball.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + .25 * noise(p.getX(i) * 2.1 + 5, p.getY(i) * 2.1 + p.getZ(i) * 1.7, 3); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } ball.computeVertexNormals(); }
   { const isl = REGION.island, st = []; for (let i = 0; i < isl.length; i++) { const a = isl[i], b = isl[(i + 1) % isl.length], L = len(sub(b, a)), vest = Math.min(a[0], b[0]) < 60; for (let k = 0; k < L * (vest ? 2.6 : .5); k++) { const p = lerp2(a, b, r()), q = [p[0] + (r() - .5) * 8, p[1] + (r() - .5) * 8], z = terrain(...q); if (z < SEA - .5 || z > SEA + 1.8 || road.some(k => Math.hypot(k.p[0] - q[0], k.p[1] - q[1]) < 7)) continue; st.push([...q, z, .16 + r() ** 2 * .62]); } } const I = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mats.kampe, st.length), M4 = new THREE.Matrix4(); st.forEach(([x, y, z, s], i) => { M4.makeRotationY(i * 1.9).scale(new THREE.Vector3(s * 1.25, s * .72, s)).setPosition(x, z + s * .2, -y); I.setMatrixAt(i, M4); }); I.userData.mat = 'kampe'; I.frustumCulled = false; g.add(I); }
-  const list = []; for (let i = 0; i < 260 && list.length < 110; i++) { const a = r() * 6.283, d = 40 + r() * 120, x = C0[0] + Math.cos(a) * d, y = C0[1] + Math.sin(a) * d, z = terrain(x, y), [l, t] = lateral(x, y); if (polyDist([x, y], EDGE) < 11 || (Math.abs(l) < 12 && t > 0) || road.some(k => Math.hypot(k.p[0] - x, k.p[1] - y) < 7) || z < SEA + 2 || boxDist(l, t, RIDE.l0, RIDE.t0, RIDE.l1, RIDE.t1) < 4 || boxDist(...ladeInv(x, y), 250, 400, 1200, 1800) < 60 || VIEWPOINTS.some(v => Math.hypot(v.at[0] - x, v.at[1] - y) < 16)) continue; list.push([x, y, z, .6 + r() * 1.5]); }
+  const list = []; for (let i = 0; i < 260 && list.length < 110; i++) { const a = r() * 6.283, d = 40 + r() * 120, x = C0[0] + Math.cos(a) * d, y = C0[1] + Math.sin(a) * d, z = terrain(x, y), [l, t] = lateral(x, y); if (polyDist([x, y], EDGE) < 11 || (Math.abs(l) < 12 && t > 0) || road.some(k => Math.hypot(k.p[0] - x, k.p[1] - y) < 7) || z < SEA + 2 || boxDist(l, t + RS, RIDE.l0, RIDE.t0, RIDE.l1, RIDE.t1) < 4 || boxDist(...ladeInv(x, y), 250, 400, 1200, 1800) < 60 || len(sub([x, y], ENU(123, 36))) < 24 || len(sub([x, y], ENU(46, 6))) < 5 || VIEWPOINTS.some(v => Math.hypot(v.at[0] - x, v.at[1] - y) < 16 || segDist([x, y], v.at, lerp2(v.at, v.look, Math.min(1, 45 / Math.hypot(v.look[0] - v.at[0], v.look[1] - v.at[1])))) < 7)) continue; list.push([x, y, z, .6 + r() * 1.5]); }
   const inst = new THREE.InstancedMesh(ball, mats.bush, list.length), m = new THREE.Matrix4(); list.forEach(([x, y, z, s], i) => { m.makeRotationY(i * 2.4).scale(new THREE.Vector3(s * 1.2, s * .85, s * 1.1)).setPosition(x, z + s * .3, -y); inst.setMatrixAt(i, m); }); inst.castShadow = true; inst.userData.mat = 'bush'; g.add(inst);
   return g;
 }
 
 // fastlandet: kystlinje og skove fra kortet, højder skønnet
 function farLand(g, mats) {
-  const p = [], c = [], q = [], NX = 250, NY = 200, a = M(150, -230), col = new THREE.Color(), nx = i => 150 + 2090 * i / (NX - 1), ny = j => -230 + 1880 * j / (NY - 1), r = rnd(5), fields = ['#8b9a52', '#a8a45f', '#77904a', '#b9ab6a', '#93a65a', '#6f8a47', '#c0b272'], dark = ['#33482a', '#3c5230', '#2e4226', '#475a34'];
+  const p = [], c = [], q = [], NX = 300, NY = 200, a = M(150, -230), col = new THREE.Color(), nx = i => -510 + 2640 * i / (NX - 1), ny = j => -320 + 2140 * j / (NY - 1), r = rnd(5), fields = ['#8b9a52', '#a8a45f', '#77904a', '#b9ab6a', '#93a65a', '#6f8a47', '#c0b272'], dark = ['#33482a', '#3c5230', '#2e4226', '#475a34'];
   for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const [x, y] = M(nx(i), ny(j)), z = mainland(x, y), f = Math.max(...REGION.forests.map(k => -polyDist([x, y], k))), wood = z > SEA + .5 ? sm(0, 14, f) : 0, h = z + wood * (13 + noise(x * .03, y * .03, 41) * 4 + noise(x * .09, y * .09, 42) * 2.5);
     p.push(x, h, -y); const w = noise(x * .011, y * .011, 45) * 60, cx = Math.floor((x * .8 + y * .6 + w) / 210), cy = Math.floor((y * .8 - x * .6 + w) / 150); col.set(wood > .4 ? dark[((hash(i, j, 3) + 1) * 2) | 0] : z < SEA + .45 ? '#8f8a6e' : z < SEA + 2.4 ? '#77864f' : fields[Math.min(6, ((hash(cx, cy, 9) + 1) * 3.5) | 0)]); c.push(col.r, col.g, col.b);
     if (i < NX - 1 && j < NY - 1) { const k = j * NX + i; q.push(k, k + NX, k + NX + 1, k, k + NX + 1, k + 1); } }
@@ -624,24 +680,24 @@ export function buildOutline() {
 // ---------- seks foreslåede udsigtspunkter ----------
 const beforeDeck = add(add(gateMid, gateU, .2), gateN, DECK + 5);
 export const VIEWPOINTS = [
-  { alle: true, id: 'bro', n13: 'Broen', t13: 'Lige før broen. Her er den gættet som en enkel træbro, og bag den ses palisaden, ringmuren og det firkantede tårn.', name: 'Broen', at: beforeDeck, look: [...add(add(beforeDeck, gateN, -20), gateU, 3.2), .6], text: 'Lige før broen mod hovedborgen. I dag en kort træbro. I 1400-tallet rejste porttårnet sig foran dig.', where: 'Stil dig midt på pigstensvejen, cirka 5 meter før træbroen.' },
-  { alle: true, id: 'ridebane', n13: 'Forborgen', t13: 'Den flade plads foran broen. Stenhuset og palisaden er fundet ved udgravning og er fra begyndelsen af 1300-tallet. Telte og byggematerialer er gæt.', h13: lane(24.5, 60), name: 'Ridebanen', at: P(1290, 2120), home: lane(40, 74), h14: lane(24.5, 63), look: [-8, -30, 4], n14: 'Forborgen', t14: 'Den flade plads foran broen. Udgravninger har fundet palisade og rester af et stenhus. Husenes udseende er gæt.', text: 'Fladen var først borgens forborg. Omkring 1500 blev den til ridebane med grus. Skranke, telte og ryttere er gæt.', where: 'Stil dig på kanten af ridebanen mod borgen.' },
-  { alle: true, id: 'grav', n13: 'Østre grav', t13: 'Ringmuren set udefra. Her er mindst 37 meter af den ældste mur fundet under den senere. Den lille dør er en udfaldsport.', name: 'Østre grav', at: P(1730, 620), look: [4, 2, 6], text: 'Østfløjen med den store sal, ringmuren og det runde hjørnetårn.', where: 'Stil dig på ydersiden af den østre voldgrav, midt for muren.' },
-  { alle: true, id: 'forgaard', n13: 'Pladsen foran porten', t13: 'Muren om forgården kom først senere. Her er pladsen lukket med en palisade, og det er gæt.', name: 'Forgården', at: P(420, 1390), home: [-29.5, -20], look: [1, -2, 8], text: 'Lige inden for porttårnet. Hovedtårnet vogter den smalle port til borggården.', where: 'Gå gennem porttårnet, og stil dig i venstre side af forgården.' },
-  { alle: true, id: 'gaard', n13: 'Borggården', t13: 'Borgen er næsten kvadratisk, ligesom den senere. Husene i gården er gæt, for der er ikke fundet spor af dem.', name: 'Borggården', at: P(470, 560), look: [1, 1, 7], text: 'Midt i dagliglivet: østfløjen, fruerstuen og hovedtårnet rundt om gården.', where: 'Stil dig i borggården i hjørnet længst fra tårnet.' },
-  { alle: true, id: 'taarn', n13: 'Det gamle porttårn', t13: 'Toppen af det firkantede tårn, mens der stadig mures. Kun tårnets hjørne er fundet, så størrelse og højde er gæt.', h13: [2, -1], name: 'Tårnet', at: [0, 0], home: [-4.4, 3.3], look: [-30, 26, 13], get up() { return tid.aar === 1313 ? 12.6 : H.tower + .5; }, upToday: 9.1, text: 'Fra hovedtårnets udkigspost over tage, gård og vig.', where: 'Stil dig øverst på trappen i tårnruinen.' },
+  { alle: true, id: 'bro', n72: 'Broen', t72: 'Lige før broen. Alt, hvad der blev brudt ned, måtte ud gennem den samme port og over broen.', n13: 'Broen', t13: 'Lige før broen. Her er den gættet som en enkel træbro, og bag den ses palisaden, ringmuren og det firkantede tårn.', name: 'Broen', at: beforeDeck, look: [...add(add(beforeDeck, gateN, -20), gateU, 3.2), .6], text: 'Lige før broen mod hovedborgen. I dag en kort træbro. I 1400-tallet rejste porttårnet sig foran dig.', where: 'Stil dig midt på pigstensvejen, cirka 5 meter før træbroen.' },
+  { alle: true, id: 'ridebane', n72: 'Ridebanen', t72: 'Vognene kører over den gamle ridebane og ned til havnen. Vejen syd om ladegården er sandsynligvis anlagt i 1672.', h72: rlane(24.5, 60), n13: 'Forborgen', t13: 'Den flade plads foran broen. Stenhuset og palisaden er fundet ved udgravning og er fra begyndelsen af 1300-tallet. Telte og byggematerialer er gæt.', h13: rlane(24.5, 60), name: 'Ridebanen', at: rlane(12, 34), home: rlane(40, 74), h14: rlane(24.5, 63), look: [-8, -30, 4], n14: 'Forborgen', t14: 'Den flade plads foran broen. Udgravninger har fundet palisade og rester af et stenhus. Husenes udseende er gæt.', text: 'Fladen var først borgens forborg. I begyndelsen af 1500-tallet blev den til ridebane med grus. Skranke, telte og ryttere er gæt.', where: 'Stil dig på kanten af ridebanen mod borgen.' },
+  { alle: true, id: 'grav', n72: 'Østre grav', t72: 'Muren er brudt halvt ned. Den nederste del blev stående, og den ses endnu.', n13: 'Østre grav', t13: 'Ringmuren set udefra. Her er mindst 37 meter af den ældste mur fundet under den senere. Den lille dør er en udfaldsport.', name: 'Østre grav', at: P(1730, 620), look: [4, 2, 6], text: 'Østfløjen med den store sal, ringmuren og det runde hjørnetårn.', where: 'Stil dig på ydersiden af den østre voldgrav, midt for muren.' },
+  { alle: true, id: 'forgaard', n72: 'Forgården', t72: 'Murene om forgården er brudt halvt ned. Vognene holder klar til næste læs.', n13: 'Pladsen foran porten', t13: 'Muren om forgården kom først senere. Her er pladsen lukket med en palisade, og det er gæt.', name: 'Forgården', at: P(420, 1390), home: [-29.5, -20], look: [1, -2, 8], text: 'Lige inden for porttårnet. Hovedtårnet vogter den smalle port til borggården.', where: 'Gå gennem porttårnet, og stil dig i venstre side af forgården.' },
+  { alle: true, id: 'gaard', n72: 'Borggården', t72: 'Slottet er blevet en byggeplads baglæns. Tag, tømmer og mursten bliver sorteret, så det kan bruges igen.', n13: 'Borggården', t13: 'Borgen er næsten kvadratisk, ligesom den senere. Husene i gården er gæt, for der er ikke fundet spor af dem.', name: 'Borggården', at: P(470, 560), look: [1, 1, 7], text: 'Midt i dagliglivet: østfløjen, fruerstuen og hovedtårnet rundt om gården.', where: 'Stil dig i borggården i hjørnet længst fra tårnet.' },
+  { alle: true, id: 'taarn', n72: 'Tårnet', t72: 'Øverst på tårnet, mens det bliver brudt ned. Kranen og stilladset er gæt.', h72: [-5, 3.7], n13: 'Det gamle porttårn', t13: 'Toppen af det firkantede tårn, mens der stadig mures. Kun tårnets hjørne er fundet, så størrelse og højde er gæt.', h13: [2, -1], name: 'Tårnet', at: [0, 0], home: [-4.4, 3.3], get look() { return tid.aar === 1672 ? [-24, 19, 1] : [-30, 26, 13]; }, get up() { return tid.aar === 1313 ? 12.6 : tid.aar === 1672 ? 9.2 : H.tower + .5; }, upToday: 9.1, text: 'Fra hovedtårnets udkigspost over tage, gård og vig.', where: 'Stil dig øverst på trappen i tårnruinen.' },
 ];
 
 // steder i omgivelserne (ikke til kameraet på stedet)
 const byMap = (x, y) => { const p = M(x, y); return road.reduce((b, r) => Math.hypot(r.p[0] - p[0], r.p[1] - p[1]) < Math.hypot(b.p[0] - p[0], b.p[1] - p[1]) ? r : b); };
-const along = f => road[Math.round(f * (road.length - 1))];
+const naerVej = p => road.reduce((b, r) => Math.hypot(r.p[0] - p[0], r.p[1] - p[1]) < Math.hypot(b.p[0] - p[0], b.p[1] - p[1]) ? r : b).p;      // vejen ligger forskelligt fra årstal til årstal
 export const AROUND = [
-  { aar: 1500, name: 'Ladegården', at: LADE(585, 900), look: [...LADE(900, 1500), ladeZ(900) + 2], text: 'Lade, kostald, hestestald og bolig om en gård, efter udgravningens plan. Bygget omkring år 1500. Husenes udseende er gæt.' },
-  { alle: true, name: 'Vejen mod dæmningen', at: along(.47).p, look: [...along(.58).p, SEA + 4], text: 'Vejen ned over øen mod dæmningen og fastlandet.' },
+  { aar: 1500, name: 'Ladegården', at: LADE(585, 900), look: [...LADE(900, 1500), ladeZ(900) + 2], text: 'Lade, kostald, hestestald og bolig om en gård, efter udgravningens plan. Bygget i begyndelsen af 1500-tallet. Husenes udseende er gæt.' },
+  { alle: true, name: 'Vejen mod dæmningen', get at() { return naerVej(ENU(262, 60)); }, look: [...ENU(350, 212), SEA + 1], text: 'Vejen ned over øen mod dæmningen og fastlandet.' },
   { alle: true, name: 'Dæmningen', at: byMap(886, 958).p, look: [-10, 10, 4], text: 'Midt på dæmningen, med vandet på begge sider og borgen foran dig.' },
   { alle: true, name: 'Kysten', at: byMap(1026, 800).p, look: [-10, 10, 0], text: 'Hvor dæmningen når fastlandet. Sådan så gæsterne borgen, når de ankom.' },
 ];
-export const whereOut = (x, y) => boxDist(...lateral(x, y), RIDE.l0, RIDE.t0, RIDE.l1, RIDE.t1) < 1 ? (tid.aar === 1500 ? 'Ridebanen' : 'Forborgen') : tid.aar === 1500 && boxDist(...ladeInv(x, y), 300, 440, 1140, 1750) < 1 ? 'Ladegården' : polyDist([x, y], REGION.mainland) < 0 && Math.hypot(x, y) > 330 ? 'Fastlandet' : polyDist([x, y], REGION.island) < 0 ? (polyDist([x, y], EDGE) < 45 ? 'Uden for murene' : 'Borgøen') : 'Dæmningen';
+export const whereOut = (x, y) => boxDist(lateral(x, y)[0], lateral(x, y)[1] + RS, RIDE.l0, RIDE.t0, RIDE.l1, RIDE.t1) < 1 ? (nyere() ? 'Ridebanen' : 'Forborgen') : nyere() && boxDist(...ladeInv(x, y), 300, 440, 1140, 1750) < 1 ? 'Ladegården' : tilENU(x, y)[1] > 520 ? 'Fastlandet' : polyDist([x, y], REGION.island) < 0 ? (polyDist([x, y], EDGE) < 45 ? 'Uden for murene' : 'Borgøen') : 'Dæmningen';
 // istapper langs tagskæggene, kun om vinteren
 export function buildIcicles(mats, aar) {
   const r = rnd(19), l = []; for (const e of eaves) if (e.aar === aar) { const [a, b] = e, L = dist3(a, b); for (let s = r() * .4; s < L; s += .16 + r() * .5) { if (noise(s * .7 + a[0], a[1], 8) < -.25) continue; const f = s / L; l.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f + .03, .12 + r() * r() * .62]); } }

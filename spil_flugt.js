@@ -27,7 +27,7 @@ function led({ tid, vej, toej, hjaelp }) {
   if (tid === 'nat') x(D, 0, 'Det er mørkt på dæmningen, og ingen ser ham.'); else if (toej === 'bonde') x(D, tid === 'dag' ? 1 : 0, 'En bonde på vej hjem over dæmningen. Han går roligt og løber ikke.'); else x(D, 1, 'Vagten i tårnet følger ham med øjnene hele vejen over dæmningen.');
   return [['Gården', 'Borggården', A], ['Ud af borgen', 'Broen', B], ['Over dæmningen', 'Dæmningen', D]].map(([navn, sted, l]) => ({ navn, sted, l, r: l.reduce((a, v) => a + v[0], 0) }));
 }
-const LANGT = { 'Dæmningen': { sted: { at: [306, -54] }, navn: 'Dæmningen', hvor: 'Dæmningen', hop: { at: [306, -54], look: [420, -54, -8] } } };      // hvor dæmningen begynder. Resten er en lang gåtur
+const LANGT = { 'Dæmningen': { sted: { at: [312.6, -95.7] }, navn: 'Dæmningen', hvor: 'Dæmningen', hop: { at: [312.6, -95.7], look: [410, -64, -14] } } };      // hvor dæmningen begynder. Resten er en lang gåtur
 export const spilFlugt = C => {
   const { A, vis, luk, kort, gem } = C, set = () => C.S.spejd.filter(Boolean).length;
   function oversigt() { const { S } = C, r = mk('div', 'stedliste'); C.vej.slip(); S.fase = 'spejd'; gem(); SPEJD.forEach((t, i) => { const e = mk('div'); e.append(mk('span', '', tr(t.navn))); S.spejd[i] ? e.append(mk('b', '', '✓')) : e.append(knap(tr('Undersøg'), () => { S.nr = i; gem(); vis(vej); }, 'tool')); r.append(e); });

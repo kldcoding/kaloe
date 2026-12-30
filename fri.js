@@ -1,10 +1,10 @@
 // Gå frit med kameraet på Kalø. iPhones browser har ingen rumsporing, så stedet regnes ud af telefonens skridt og GPS.
 // Borgen er rettet ind efter ruinen, når man begynder. GPS'en bruges kun til, hvor langt man har flyttet sig siden da, og derfor går dens faste fejl for det meste ud.
-import { PLAN_RIGHT_BEARING } from './model.js';
+import { PLAN_RIGHT_BEARING, MPE } from './model.js';
 const B = PLAN_RIGHT_BEARING * Math.PI / 180, SB = Math.sin(B), CB = Math.cos(B), KALOE = [56.27, 10.47], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const mPrLat = 111340, mPrLon = la => 111412 * Math.cos(la * Math.PI / 180);
-export const tilPlan = (la, lo, ref) => { const e = (lo - ref[1]) * mPrLon(ref[0]), n = (la - ref[0]) * mPrLat; return [e * SB + n * CB, -e * CB + n * SB]; };
-export const nulpunkt = (la, lo, x, y) => { const e = x * SB - y * CB, n = x * CB + y * SB; return [la - n / mPrLat, lo - e / mPrLon(la)]; };       // hvor planens midte ligger, når man står i (x, y)
+export const tilPlan = (la, lo, ref) => { const e = (lo - ref[1]) * mPrLon(ref[0]), n = (la - ref[0]) * mPrLat; return [(e * SB + n * CB) / MPE, (-e * CB + n * SB) / MPE]; };
+export const nulpunkt = (la, lo, x, y) => { const e = (x * SB - y * CB) * MPE, n = (x * CB + y * SB) * MPE; return [la - n / mPrLat, lo - e / mPrLon(la)]; };       // hvor planens midte ligger, når man står i (x, y)
 
 // skridt: toppe i rystelsen. Der skal to til i takt, før de tæller, så et enkelt ryk med hånden ikke flytter borgen
 export function lavSkridt() {
@@ -16,7 +16,7 @@ export function lavSkridt() {
 }
 
 export function lavFri() {
-  let x = 0, y = 0, vx = 0, vy = 0, rx = 0, ry = 0, P = 1, ref = null, fix = null, igang = false, L = .68, uenig = 0, sidstSkridt = -99, tur = null; const sidste = [];
+  let x = 0, y = 0, vx = 0, vy = 0, rx = 0, ry = 0, P = 1, ref = null, fix = null, igang = false, L = .68 / MPE, uenig = 0, sidstSkridt = -99, tur = null; const sidste = [];
   const F = {
     get igang() { return igang; }, get ref() { return ref; }, get fix() { return fix; }, get skridt() { return L; }, get usikker() { return Math.sqrt(P); }, get est() { return [x, y]; },
     // begynd i et kendt punkt: borgen er lige rettet ind

@@ -6,7 +6,7 @@ export const STEDER = [
   { navn: 'Porten', styrke: 2, om: 'Det svageste sted. Broen er den eneste tørre vej ind.', se: 'Broen' },
   { navn: 'Østmuren', styrke: 3, om: 'En dyb, tør grav og en høj mur.', se: 'Østre grav' },
   { navn: 'Nordmuren', styrke: 3, om: 'Også her er der en grav foran muren.', se: [[-15, 86], [-14, 50, 6]] },
-  { navn: 'Vestskrænten', styrke: 5, om: 'En stejl skrænt lige ned til vandet. Næsten umulig at klatre op ad.', se: [[-78, 24], [-46, 22, 7]] },
+  { navn: 'Vestskrænten', styrke: 5, om: 'En stejl skrænt lige ned til vandet. Næsten umulig at klatre op ad.', se: [[-72, 21], [-42, 20, 5]] },
 ];
 const UDE = [[-27, -20], [26, -9], [-15, 86], [-54, 5]];       // hvor man skal hen for at se hvert sted, når man spiller hjemmefra
 export const DOEGN = 5, FM = 8, AM = 12, MAD = 8;

@@ -11,7 +11,7 @@ export const STYKKER = {
   innsbruck: ['Innsbruck, ich muss dich lassen', 'Heinrich Isaac, omkring 1485'],
 };
 // hvad der spilles i de tre årstal. Ingen stykker er yngre end det årstal, der vises
-const LISTE = { 1313: ['droemde', 'estampie'], 1400: ['droemde', 'lamento', 'stella', 'estampie'], 1500: ['spring', 'innsbruck', 'droemde', 'stella'] };
+const LISTE = { 1313: ['droemde', 'estampie'], 1400: ['droemde', 'lamento', 'stella', 'estampie'], 1500: ['spring', 'innsbruck', 'droemde', 'stella'], 1672: ['spring', 'innsbruck'] };
 const STYRKE = .6, PAUSE = 3500;
 
 export function lavMusik({ store, aar }) {

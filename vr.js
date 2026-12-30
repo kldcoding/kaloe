@@ -90,7 +90,7 @@ export function lavVR(A) {
   const gedTavle = () => aabn('ged', t => { let y = t.tekst(tr('Mæh!'), 60, 60, 904, 90, { fed: true, farve: TEGL }) + 30; y = t.tekst(tr('Du fandt Andrea, Assers ged.'), 60, y, 904, 50, { fed: true }) + 16; t.tekst(tr('Hun bliver ikke længe på samme sted.'), 60, y, 904, 42); lukKnap(t); }, .3);
   const menu = () => { side = 0; aabn('menu', t => {
     const S = A.status(), P = 8, l = A.steder(), sider = Math.ceil(l.length / P); side = (side + sider) % sider; t.tekst(tr('Menu'), 60, 34, 500, 56, { fed: true, farve: TEGL });
-    [1313, 1400, 1500].forEach((y, i) => t.knap(String(y), 60 + i * 308, 130, 288, 84, () => { A.aar(y); tavle.nyt(); }, { valgt: S.aar === y }));
+    [1313, 1400, 1500, 1672].forEach((y, i) => t.knap(String(y === 1500 ? 1520 : y), 60 + i * 231, 130, 211, 84, () => { A.aar(y); tavle.nyt(); }, { valgt: S.aar === y }));
     t.knap(tr(S.nat ? 'Skift til dag' : 'Skift til nat'), 60, 232, 288, 84, () => { A.nat(); tavle.nyt(); }); t.knap(tr(S.vinter ? 'Skift til sommer' : 'Skift til vinter'), 368, 232, 288, 84, () => { A.vinter(); tavle.nyt(); }); t.knap(tr('Musik') + ': ' + tr(S.musik ? 'Til' : 'Fra'), 676, 232, 288, 84, () => { A.musik(); tavle.nyt(); });
     t.tekst(tr('Vælg sted'), 60, 340, 600, 40, { fed: true }); l.slice(side * P, side * P + P).forEach((p, i) => t.knap(tr(p.navn), 60 + (i % 2) * 462, 406 + (i >> 1) * 98, 442, 84, () => { tavle.luk(); blink(() => A.gaa(p.p)); }, { px: 32 }));
     t.knap('‹', 60, 804, 200, 76, () => { side--; tavle.nyt(); }, { px: 50 }); t.knap('›', 764, 804, 200, 76, () => { side++; tavle.nyt(); }, { px: 50 }); t.skrift(34, true); t.x.textAlign = 'center'; t.x.fillStyle = INK; t.x.fillText(`${side + 1} / ${sider}`, 512, 854);

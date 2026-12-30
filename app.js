@@ -5,6 +5,7 @@ import { buildSurroundings, buildFoundations, torches, smoke } from './omgivelse
 import { buildFolk } from './folk.js';
 import { Flok } from './figurer.js';
 import { buildMenved } from './borg1313.js';
+import { buildNedrivning } from './borg1672.js';
 import { buildGed, fyrvaerkeri } from './ged.js';
 import { tr, tal, sprog, medLinks, vedSprog, saetSprog, mangler } from './sprog.js';
 import { maal } from './maal.js';
@@ -35,9 +36,9 @@ gl.toneMapping = THREE.CustomToneMapping; gl.toneMappingExposure = 1.05;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, .1, 9000); cam.rotation.order = 'YXZ';
 const touchy = matchMedia('(pointer:coarse)').matches, sets = {}; let quality = 'let', oensket = store.get('kalo-kvalitet');       // alle begynder med de små billeder. De store kommer til, når de er hentet
 const matsFor = k => sets[k] ??= materials(Math.min(8, gl.capabilities.getMaxAnisotropy()), k === 'let', k === 'let' ? v => aabning.frem('billeder', v) : undefined);
-let mats = matsFor(quality); const castle = K.buildCastle(mats), bridge = K.buildBridge(mats), bridgeNow = K.buildBridgeNow(mats), ruin = K.buildRuin(mats), lands = { 1500: K.buildLand(mats) }, outline = K.buildOutline();
-const flok = new Flok(mats), kortmure = [...K.solids.castle]; const { gods, gods15, gods14, liv, liv15 } = buildSurroundings(mats), sten = buildFoundations(mats), { borg13, gods13 } = buildMenved(mats), { folk, folk15, folk14, folk13 } = buildFolk(mats, smoke, flok), skriver = castle.skriver, istap = [undefined, 1500, 1400, 1313].map(y => K.buildIcicles(mats, y)), flame = flames(K.lights, mats.fire), fakkel = flames(torches, mats.fire), skaer = halos([...torches, ...K.lights], mats.skaer), sne = new THREE.Points(new THREE.BufferGeometry(), mats.snefald); { const r = K.rnd(3), n = 5200; sne.geometry.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, () => r()), 3)); sne.geometry.setAttribute('r', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => r()), 1)); sne.frustumCulled = false; sne.renderOrder = 7; } scene.add(flame, fakkel, skaer, gods, gods15, gods14, liv, liv15, skriver, sten, folk, folk15, folk14, folk13, borg13, gods13, sne, ...istap);
-const skilte = buildStandere(K.gp, K.road, flok), ged = buildGed(mats, flok); scene.add(skilte, ged.g); scene.add(castle.body, castle.tower, castle.yard, bridge, bridgeNow, ruin, lands[1500], outline);
+let mats = matsFor(quality); const castle = K.buildCastle(mats), bridge = K.buildBridge(mats), bridgeNow = K.buildBridgeNow(mats), ruin = K.buildRuin(mats), lands = {}, outline = K.buildOutline();
+const flok = new Flok(mats), kortmure = [...K.solids.castle]; const { gods, gods15, gods14, liv, liv15 } = buildSurroundings(mats), sten = buildFoundations(mats), { borg13, gods13 } = buildMenved(mats), { borg72, gods72 } = buildNedrivning(mats), { folk, folk15, folk14, folk13, folk72 } = buildFolk(mats, smoke, flok), skriver = castle.skriver, istap = [undefined, 1500, 1400, 1313].map(y => K.buildIcicles(mats, y)), flame = flames(K.lights, mats.fire), fakkel = flames(torches, mats.fire), skaer = halos([...torches, ...K.lights], mats.skaer), sne = new THREE.Points(new THREE.BufferGeometry(), mats.snefald); { const r = K.rnd(3), n = 5200; sne.geometry.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, () => r()), 3)); sne.geometry.setAttribute('r', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => r()), 1)); sne.frustumCulled = false; sne.renderOrder = 7; } scene.add(flame, fakkel, skaer, gods, gods15, gods14, liv, liv15, skriver, sten, folk, folk15, folk14, folk13, borg13, gods13, borg72, gods72, folk72, sne, ...istap);
+const skilte = buildStandere(K.gp, K.road, flok), ged = buildGed(mats, flok); scene.add(skilte, ged.g); scene.add(castle.body, castle.tower, castle.yard, bridge, bridgeNow, ruin, outline); K.setAar(2026); lands[2026] = K.buildLand(mats); scene.add(lands[2026]); K.setAar(1500);
 const sun = new THREE.DirectionalLight('#ffdfb4', 4.4); sun.position.copy(K.V3(-70, -75, 75)); sun.target.position.copy(K.V3(-10, 0, 0)); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 260 }); sun.shadow.normalBias = .03; sun.shadow.bias = -.0009;
 const lamp = new THREE.PointLight('#ffd7a6', 0, 14, 1.8);
 scene.add(sun, sun.target, lamp); shared.uSun.value.copy(sun.position).sub(sun.target.position).normalize();
@@ -51,12 +52,12 @@ const cal = { yaw: 0, dist: 0, up: 0, fov: store.get('kalo-fov') ?? 67 };
 const tried = store.get('kalo-indpasning') ?? {};
 
 // hvor sikkert er det? [a, b]: under a er det målt op, mellem a og b er det sandsynligt, over b er det gæt. Se VED i materials.js
-let vedLag = false; const MUR = new Set(['brick', 'brick2', 'stone', 'lime', 'white']), INTET = [-99, -99], SIKKER = new Map([[castle.body, [1, 7.6]], [castle.tower, [10, 16.5]], [skriver, [1, 3.4]], [bridge, [-99, 99]], [borg13, [.8, 3]], [gods15, [-99, 99]], [gods14, [-99, -99]]]);
+let vedLag = false; const MUR = new Set(['brick', 'brick2', 'stone', 'lime', 'white']), INTET = [-99, -99], SIKKER = new Map([[castle.body, [1, 7.6]], [castle.tower, [9.6, 13]], [skriver, [1, 3.4]], [bridge, [-99, 99]], [borg13, [.8, 3]], [borg72, [1, 3]], [gods15, [-99, 99]], [gods14, [-99, -99]]]);
 const vedStof = (g, n) => mats.ved(...(MUR.has(n) && SIKKER.get(g) || (g === bridge ? [-99, 99] : INTET)));
 function paint() {
-  for (const g of [castle.body, castle.tower, skriver, gods, gods15, gods14, liv, liv15, borg13, gods13]) g.children.forEach(m => { const n = m.userData.mat; m.material = vedLag && !['fane', 'fire', 'roeg', 'court', 'grus'].includes(n) && m.geometry.attributes.lys ? vedStof(g, n) : brick ? mats[n] : (['dark', 'timber', 'wood', 'cloth'].includes(n) ? mats.greyDark : mats.grey); });
+  for (const g of [castle.body, castle.tower, skriver, gods, gods15, gods14, liv, liv15, borg13, gods13, borg72, gods72]) g.children.forEach(m => { const n = m.userData.mat; m.material = vedLag && !['fane', 'fire', 'roeg', 'court', 'grus'].includes(n) && m.geometry.attributes.lys ? vedStof(g, n) : brick ? mats[n] : (['dark', 'timber', 'wood', 'cloth'].includes(n) ? mats.greyDark : mats.grey); });
   if (vedLag) bridge.children.forEach(m => { if (m.geometry.attributes.lys) m.material = vedStof(bridge, m.userData.mat); }); for (const g of [castle.yard, ...(vedLag ? [] : [bridge]), bridgeNow, ruin, ...Object.values(lands), sten, folk, folk15, folk14]) g.children.forEach(m => { m.material = mats[m.userData.mat]; });
-  flok.mats = mats; for (const g of [folk, folk15, folk14, folk13, skilte, ged.g]) g.traverse(m => { if (m.userData.mat) m.material = mats[m.userData.mat]; });
+  flok.mats = mats; for (const g of [folk, folk15, folk14, folk13, folk72, skilte, ged.g]) g.traverse(m => { if (m.userData.mat) m.material = mats[m.userData.mat]; });
   sky.material = mats.sky; for (const g of [flame, fakkel]) g.children.forEach(m => { m.material = mats.fire; }); skaer.material = mats.skaer; sne.material = mats.snefald; istap.forEach(m => { m.material = mats.istap; });
   const on = { 'ov-mur': brick, 'ov-klods': !brick, 'kv-fuld': quality === 'fuld', 'kv-let': quality === 'let', 'liv-til': alive, 'liv-fra': !alive }; for (const k in on) $(k).setAttribute('aria-pressed', on[k]); dirty = true;
 }
@@ -84,18 +85,18 @@ function goto(v) {
   glid = null; if (drone) slutDrone();
   if (K.VIEWPOINTS.includes(v)) vp = v;
   if (mode === 'ar') { me.x = v.at[0]; me.y = v.at[1]; me.z = eyeAt(v); aim(me, v.look); const t = tried[v.id] ?? {}; cal.dist = t.dist ?? 0; cal.up = t.up ?? 0; started = locked = friStart = false; fri.stop(); arValgt = true; adjust(); }
-  else { const at = aar === 1313 && v.h13 || aar !== 1500 && v.h14 || v.home || v.at; stand(at[0], at[1], v.up ?? 1); lift = v.up > 20 ? 1.2 : 0; me.z += lift; aim(me, v.look); if (cmpWish) { cmp = true; cmpKept = false; setSplit(.5); } }
+  else { const at = aar === 1672 && v.h72 || aar === 1313 && v.h13 || aar !== 1500 && v.h14 || v.home || v.at; stand(at[0], at[1], v.up ?? 1); lift = v.up > 8 ? 1.2 : 0; me.z += lift; aim(me, v.look); if (cmpWish) { cmp = true; cmpKept = false; setSplit(.5); } }
   spot = v; moved = false; dirty = true;
 }
 function gotoRoom(r) { stand(...r.pos, r.z + .4, r.aim ?? [r.pos[0], r.pos[1] + 5, r.z + 1.6]); spot = r; moved = false; if (iTaarn(r) && cmpWish) { cmp = true; cmpKept = false; setSplit(.5); } }
-const navn = p => aar === 1313 && p.n13 || aar === 1400 && p.n14 || p.name, tekst = p => aar === 1313 && p.t13 || aar === 1400 && p.t14 || p.text;
+const navn = p => aar === 1672 && p.n72 || aar === 1313 && p.n13 || aar === 1400 && p.n14 || p.name, tekst = p => aar === 1672 && p.t72 || aar === 1313 && p.t13 || aar === 1400 && p.t14 || p.text;
 const ringIn = K.pt([[236, 305], [1243, 213], [1268, 1062], [1083, 1085], [828, 1172], [272, 1212], [236, 965]]), edgeIn = K.pt(K.PLAN.edge);
 function whereAmI() {
   if (drone) return 'Kalø'; if (glid?.navn) return glid.navn; if (mode === 'ar' && !friNu()) return vp.name; if (tur) return here ? here.name : tur.d.navne.findLast(n => n[0] <= tur.t * 10)?.[1] ?? turNu()[tur.i][0]; if (flying) return 'I luften'; if (here) return here.name; if (spot && !moved) return navn(spot); if (me.f > 21) return 'Tårnet'; if (me.f > 12 && me.f < 14) return 'Hjørnetårnet'; if (me.f > 7 && me.f < 8 && me.y > 28) return 'Vægtergangen'; const p = [me.x, me.y];
   return K.inside(p, houses[8]) ? 'Porten' : K.inside(p, ringIn) ? 'Borggården' : K.inside(p, edgeIn) ? 'Forgården' : K.onBridge(...p) ? 'Broen' : K.whereOut(...p);
 }
 // knapper og tekster følger tilstanden. Kaldes i hvert billede, men rører kun siden, når noget er ændret
-let shown = ''; const TIDNAVN = { idag: 'I dag', 1313: 'År 1313', 1400: 'Omkring 1400', 1500: 'Omkring 1500' }, tidNu = () => idag ? 'idag' : aar;
+let shown = ''; const TIDNAVN = { idag: 'I dag', 1313: 'År 1313', 1400: 'Omkring 1400', 1500: 'Omkring 1520', 1672: 'År 1672' }, tidNu = () => idag ? 'idag' : aar;
 function chrome() {
   const ar = mode === 'ar', c = cmpOn(), can = canCmp() && !idag, name = whereAmI(), txt = ar ? (friNu() && locked ? (here ? here.text : friTekst()) : friStart && !started ? 'Du kan begynde, hvor du står. Kig efter tårnruinen.' : !started || locked ? vp.where : '') : drone || glid || idag ? '' : tur && !here ? tur.d.navne.findLast(n => n[0] <= tur.t * 10)?.[2] ?? '' : here ? here.text : spot && !moved && !flying ? tekst(spot) : '', T = taet(), key = [sprog(), mode, c, can, name, txt, flying, run || keys.has('run'), locked, started, friVil, friStart, T?.navn, idag, aar, !!drone, !!glid, spil.igang, rundtur?.igang].join('|');
   if (key === shown) return; shown = key; const B = document.body.classList; B.toggle('ar', ar); B.toggle('maaler', ar && !locked); bredde(); B.remove('tavs'); clearTimeout(tavs); tavs = setTimeout(() => B.add('tavs'), 4500 + tr(txt).length * 55);
@@ -110,20 +111,22 @@ const bredde = () => document.body.classList.toggle('lille', smaa());
 for (const id of ['nat', 'vinter', 'ved', 'vr']) $(id).addEventListener('click', () => $('vis').close(), true);      // luk vinduet, så man ser forandringen
 $('skift').onclick = () => { const lob = !flying && run; (flying || lob && spil.laast() ? $('gaa') : lob ? $('flyv') : $('lob')).click(); };
 
-// ---------- tidslinjen: i dag, 1313, 1400 og 1500 ----------
-const TIDER = ['idag', 1313, 1400, 1500], tidTegnet = { i: -1 }; let skifter = false;
-function tegnTid() { const i = TIDER.indexOf(tidNu()); if (tidTegnet.i === i) return; tidTegnet.i = i; $('tid-prik').style.left = 12.5 + i * 25 + '%'; TIDER.forEach((y, n) => $('aar' + y).setAttribute('aria-pressed', n === i)); }
+// ---------- tidslinjen: i dag, 1313, 1400, 1520 og 1672 ----------
+// 1520-udgaven hedder 1500 inde i koden, i filnavne og i spillene
+const visAar = y => y === 1500 ? 1520 : y;
+const TIDER = ['idag', 1313, 1400, 1500, 1672], BR_ = 100 / TIDER.length, tidTegnet = { i: -1 }; let skifter = false;
+function tegnTid() { const i = TIDER.indexOf(tidNu()); if (tidTegnet.i === i) return; tidTegnet.i = i; $('tid-prik').style.left = BR_ / 2 + i * BR_ + '%'; TIDER.forEach((y, n) => $('aar' + y).setAttribute('aria-pressed', n === i)); }
 async function tidTil(y) {                                     // borgen skifter for øjnene af én: det gamle billede tørres væk fra den ene side
-  if (y === tidNu() || skifter || spil.igang || glid || drone) return; skifter = true; maal('tidslinje-' + y, 'Tidslinje: ' + (y === 'idag' ? 'I dag' : y)); const ny = TIDER.indexOf(y), gl_ = TIDER.indexOf(tidNu()); hjaelp?.gjort('tid');
+  if (y === tidNu() || skifter || spil.igang || glid || drone) return; skifter = true; maal('tidslinje-' + visAar(y), 'Tidslinje: ' + (y === 'idag' ? 'I dag' : visAar(y))); const ny = TIDER.indexOf(y), gl_ = TIDER.indexOf(tidNu()); hjaelp?.gjort('tid');
   try {
-    if (y !== 'idag' && !lys.klar(y)) { besked(tr('Henter {x} …', { x: y })); await lys.hent(y); besked(''); }
+    if (y !== 'idag' && !lys.klar(y)) { besked(tr('Henter {x} …', { x: visAar(y) })); await lys.hent(y); besked(''); }
     toer(() => { if (y === 'idag') { const v = kanIdag(); idag = true; vedLag && saetVed(false); if (!v) { besked(tr('Rummet findes ikke mere. Her er borggården i dag.')); goto(K.VIEWPOINTS.find(v => v.id === 'gaard')); idag = true; } } else { idag = false; if (y !== aar) setAar(y); } dirty = true; }, ny > gl_ ? 1 : -1);
   } finally { skifter = false; tegnTid(); }
 }
-{ const e = $('tid'), prik = $('tid-prik'), hvorhen = x => { const r = e.getBoundingClientRect(); return clamp((x - r.left) / r.width, .125, .875); }; let fra = null;
+{ const e = $('tid'), prik = $('tid-prik'), hvorhen = x => { const r = e.getBoundingClientRect(); return clamp((x - r.left) / r.width, BR_ / 200, 1 - BR_ / 200); }; let fra = null;
   e.onpointerdown = q => { fra = [q.clientX, false]; }; e.onpointermove = q => { if (!fra || !q.buttons) return; if (!fra[1] && Math.abs(q.clientX - fra[0]) > 6) { fra[1] = true; e.setPointerCapture(q.pointerId); e.classList.add('traek'); } if (fra[1]) prik.style.left = hvorhen(q.clientX) * 100 + '%'; };
-  const slip = q => { if (!fra) return; const t = fra[1]; fra = null; e.classList.remove('traek'); if (!t) return; tidTegnet.i = -1; tidTil(TIDER[Math.round((hvorhen(q.clientX) - .125) * 4)]); tegnTid(); }; e.onpointerup = slip; e.onpointercancel = () => { fra = null; e.classList.remove('traek'); tidTegnet.i = -1; tegnTid(); };
-  TIDER.forEach((y, i) => { const b = $('aar' + y); b.onclick = () => tidTil(y); b.onkeydown = q => { const d = { ArrowLeft: -1, ArrowRight: 1 }[q.key]; if (d) { q.preventDefault(); q.stopPropagation(); $('aar' + TIDER[clamp(i + d, 0, 3)]).focus(); tidTil(TIDER[clamp(i + d, 0, 3)]); } }; }); }
+  const slip = q => { if (!fra) return; const t = fra[1]; fra = null; e.classList.remove('traek'); if (!t) return; tidTegnet.i = -1; tidTil(TIDER[Math.round((hvorhen(q.clientX) - BR_ / 200) * TIDER.length)]); tegnTid(); }; e.onpointerup = slip; e.onpointercancel = () => { fra = null; e.classList.remove('traek'); tidTegnet.i = -1; tegnTid(); };
+  TIDER.forEach((y, i) => { const b = $('aar' + y); b.onclick = () => tidTil(y); b.onkeydown = q => { const d = { ArrowLeft: -1, ArrowRight: 1 }[q.key]; if (d) { q.preventDefault(); q.stopPropagation(); $('aar' + TIDER[clamp(i + d, 0, TIDER.length - 1)]).focus(); tidTil(TIDER[clamp(i + d, 0, TIDER.length - 1)]); } }; }); }
 // billedet, som det er lige nu, lægges øverst og toner eller tørres væk, mens det nye tegnes nedenunder
 let slorNr = 0;
 function kopi() { const c = $('slor'), k = gl.domElement; tegn(); c.width = k.width; c.height = k.height; c.getContext('2d').drawImage(k, 0, 0); c.getAnimations().forEach(a => a.cancel()); c.hidden = false; return ++slorNr; }
@@ -155,7 +158,7 @@ function droneTick(dt) {                                       // én omgang tag
 }
 const pauseTekst = () => { $('drone-pause').lastElementChild.textContent = tr(droneStop ? 'Start dronen' : 'Stop dronen'); }; $('drone-pause').onclick = () => { droneStop = !droneStop; pauseTekst(); };
 // første blik: hele porttårnet og broen, set fra vejen
-const stilStart = () => { const x = -29, y = -66; if (blocked(x, y, support(x, y, 1))) goto(K.VIEWPOINTS[0]); else { stand(x, y, 1, [-20, -20, 10]); spot = null; moved = true; } };
+const stilStart = () => { const [x, y] = K.lane(-1.2, 34); if (blocked(x, y, support(x, y, 1))) goto(K.VIEWPOINTS[0]); else { stand(x, y, 1, [-17, -20, 4]); spot = null; moved = true; } };
 function gaaInd(k) {                                           // en af de tre indgange
   if (k === 'kaloe') { hvor = 'ude'; $('kaloe').showModal(); return; } if (k === 'hjemme') hvor = 'hjemme';
   aabning.luk(); rejs(stilStart, false, () => { startet = performance.now(); }); if (k === 'spil') spil.vaelg();
@@ -171,12 +174,12 @@ function startGps() {
   if (gpsNr !== null || !navigator.geolocation) return; gpsNr = navigator.geolocation.watchPosition(p => {
     const c = p.coords, t = tid_(), foer = fri.ref; gpsNej = false; fri.gps(c.latitude, c.longitude, c.accuracy, t); const s = c.accuracy > 20 ? 1 : 0; if (s !== svagt) { svagt = s; dirty = true; }
     if (!foer && fri.ref) gemNulpunkt();
-    if (mode === 'ar' && !started && friVil && (friStart || !arValgt)) { const h = fri.her(store.get('kalo-nulpunkt'), t); if (h && Math.hypot(...h) < 260) { me.x = h[0]; me.y = h[1]; me.z = jordAr(me.x, me.y) + EYE; me.f = me.z - EYE; cal.dist = 0; if (!friStart) { friStart = true; cal.up = 0; here = undefined; moved = true; } adjust(); } }
+    if (mode === 'ar' && !started && friVil && (friStart || !arValgt)) { const h = fri.her(store.get('kalo-nulpunkt2'), t); if (h && Math.hypot(...h) < 260) { me.x = h[0]; me.y = h[1]; me.z = jordAr(me.x, me.y) + EYE; me.f = me.z - EYE; cal.dist = 0; if (!friStart) { friStart = true; cal.up = 0; here = undefined; moved = true; } adjust(); } }
   }, e => { if (e.code === 1) { gpsNej = true; stopGps(); dirty = true; } }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
 }
 function stopGps() { if (gpsNr !== null) navigator.geolocation.clearWatch(gpsNr); gpsNr = null; }
 // planens midte i GPS-tal huskes på telefonen, så man næste gang kan begynde hvor som helst. Kun hvis man faktisk er på Kalø
-function gemNulpunkt() { if (!fri.ref || !fri.vedKaloe()) return; const g = store.get('kalo-nulpunkt'), n = Math.min(g?.[2] ?? 0, 9), r = fri.ref; store.set('kalo-nulpunkt', g ? [(g[0] * n + r[0]) / (n + 1), (g[1] * n + r[1]) / (n + 1), n + 1] : [...r, 1]); }
+function gemNulpunkt() { if (!fri.ref || !fri.vedKaloe()) return; const g = store.get('kalo-nulpunkt2'), n = Math.min(g?.[2] ?? 0, 9), r = fri.ref; store.set('kalo-nulpunkt2', g ? [(g[0] * n + r[0]) / (n + 1), (g[1] * n + r[1]) / (n + 1), n + 1] : [...r, 1]); }
 const jordAr = (x, y) => { let s = 0; for (const [a, b] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) s += K.ground(x + a, y + b); return Math.max(s / 5, K.SEA); };      // jævnet, så en lille GPS-fejl ved graven ikke giver et hop i højden
 function onMotion(e) {
   const a = e.accelerationIncludingGravity; if (!a || a.x === null) return; const t = tid_(), n = skridt(Math.hypot(a.x, a.y, a.z), t, t - skridtT); skridtT = t; if (!n || !fri.igang || !locked) return;
@@ -223,7 +226,7 @@ async function startAR() {
     if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { if (await DeviceOrientationEvent.requestPermission() !== 'granted') throw new Error('sensor'); }
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('kamera');
     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
-    $('cam').srcObject = stream; $('cam').hidden = false; await $('cam').play(); addEventListener('deviceorientation', onOrient); addEventListener('devicemotion', onMotion); hold(); if (friVil && store.get('kalo-nulpunkt')) startGps(); store.set('kalo-kamera', true); maal('kamera-i-gang', 'Kamera: gik i gang'); return true;
+    $('cam').srcObject = stream; $('cam').hidden = false; await $('cam').play(); addEventListener('deviceorientation', onOrient); addEventListener('devicemotion', onMotion); hold(); if (friVil && store.get('kalo-nulpunkt2')) startGps(); store.set('kalo-kamera', true); maal('kamera-i-gang', 'Kamera: gik i gang'); return true;
   } catch (e) { maal('kamera-fejl-' + (e.message === 'sensor' ? 'bevaegelse' : 'kamera'), 'Kamera: fik ikke lov (' + (e.message === 'sensor' ? 'bevægelse' : 'kamera') + ')');
     const closed = !isSecureContext || self !== top || !navigator.mediaDevices; $('noarhead').textContent = tr(closed ? 'Kameraet er ikke tilgængeligt her' : 'Siden mangler din tilladelse');
     $('noartext').textContent = tr(closed ? 'Her er der ikke adgang til kamera og bevægelsessensorer. Åbn kaloeslot.dk i Safari på telefonen.' : e.message === 'sensor' ? 'Siden skal have lov til at bruge telefonens bevægelsessensorer. Luk fanen, åbn siden igen, og tryk Tillad.' : 'Kameraet kunne ikke startes. Giv Safari lov til at bruge kameraet for denne side, og prøv igen.');
@@ -257,10 +260,10 @@ $('knob').onkeydown = e => { const d = { ArrowLeft: -.05, ArrowRight: .05 }[e.ke
 // ---------- fri bevægelse ----------
 const keys = new Set(), stick = { x: 0, y: 0 }, RAD = .28; let here;
 const bbox = o => { const xs = o.q.map(p => p[0]), ys = o.q.map(p => p[1]); return { ...o, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }; };
-const alle = { solid: [...K.solids.castle, ...K.solids.both].map(bbox), floor: K.floors.map(bbox), rooms: K.ROOMS.map(bbox) }; let solid, floor, rooms, aar = [1313, 1400, 1500].find(y => y === store.get('kalo-aar')) ?? 1400, frost = store.get('kalo-vinter') ? 1 : 0, frostWish = frost;
+const AARENE = [1313, 1400, 1500, 1672], alle = { solid: [...K.solids.castle, ...K.solids.both].map(bbox), floor: K.floors.map(bbox), rooms: K.ROOMS.map(bbox) }; let solid, floor, rooms, aar = AARENE.find(y => y === store.get('kalo-aar')) ?? 1400, frost = store.get('kalo-vinter') ? 1 : 0, frostWish = frost;
 const nuFindes = o => K.iAar(o, aar); const udvalg = () => { solid = alle.solid.filter(nuFindes); floor = alle.floor.filter(nuFindes); rooms = alle.rooms.filter(nuFindes); }; udvalg();
 // om vinteren bærer isen på vigen og dammene
-const jord = (x, y) => { const g = K.ground(x, y); return frostWish ? Math.max(g, K.SEA + .02, aar === 1500 && K.PONDS.some(q => K.inside([x, y], q)) ? K.POND + .02 : -99) : g; };
+const jord = (x, y) => { const g = K.ground(x, y); return frostWish ? Math.max(g, K.SEA + .02, K.nyere() && K.PONDS.some(q => K.inside([x, y], q)) ? K.POND + .02 : -99) : g; };
 const near = (s, x, y, r) => x > s.x0 - r && x < s.x1 + r && y > s.y0 - r && y < s.y1 + r;
 const support = (x, y, f) => { let h = jord(x, y); if (h > f + .6) h = -99; for (const s of floor) if (near(s, x, y, 0) && K.inside([x, y], s.q)) { const z = s.h(x, y); if (z <= f + .8 && z > h) h = z; } return h < -90 ? jord(x, y) : h; };
 const blocked = (x, y, f = support(x, y, .3)) => (!frostWish && K.ground(x, y) < K.SEA + .3) || Math.hypot(x, y) > 1900 || solid.some(s => s.z1 > f + .55 && s.z0 < f + 1.8 && near(s, x, y, RAD) && K.polyDist([x, y], s.q) < RAD);
@@ -328,7 +331,7 @@ function stilSkilte(old) {                                     // inde ses kun r
   for (const s of STANDERE) { const d = Math.hypot(s.at[0] - me.x, s.at[1] - me.y, s.hz - me.z), her = s.inde ? !!here && here.name === s.rum : !here || d < 14; s.o.visible = skiltFindes(s, old) && !drone && her && d < (s.inde ? 14 : mode === 'ar' || tur ? 40 : flying ? 110 : 42); { const k = d < 5 ? .2 + d * .034 : Math.max(.37, Math.min(2, d * .018)); s.skive.scale.setScalar(k); s.skive.position.y = s.hoej + .17 + k * .5; } if (s.F) s.F.g.visible = Math.hypot(s.at[0] - hoved.x, s.at[1] + hoved.z) > .62 || Math.abs(s.gulv + 1 - hoved.y) > 1.6; if (spil?.egenGed) s.o.visible = false; }
 }
 const taet = () => { if (!visSkilte || idag || optaget() || flying || mode !== 'walk' || tur) return null; let b = null, m = 4.5; for (const s of STANDERE) if (skiltFindes(s, false) && (!s.inde || here?.name === s.rum) && Math.abs(s.hz - me.z) < 1.3) { const d = here && here.name === s.rum ? .1 : Math.hypot(s.at[0] - me.x, s.at[1] - me.y); if ((!here || s.inde) && d < m) { m = d; b = s; } } return b; };
-const faste = () => aar === 1313 ? [borg13] : [castle.body, castle.tower, ...(aar === 1500 ? [skriver] : [])];      // det, der kan skjule skilte, ged og mønter
+const faste = () => aar === 1313 ? [borg13] : aar === 1672 ? [borg72] : [castle.body, castle.tower, ...(aar === 1500 ? [skriver] : [])];      // det, der kan skjule skilte, ged og mønter
 function ramt(x, y, tol, let_) {                               // skiltet under fingeren, hvis der ikke er en mur imellem
   const old = mode === 'ar' ? false : x < delt() * innerWidth; let b = null, m = 1e9; stilSkilte(old);
   for (const s of STANDERE) { if (!s.o.visible) continue; let d = 1e9, dyb = 1; for (const [h, r] of [[s.skive.position.y, s.skive.scale.x / 2], [s.hoej * .9, .16], [s.hoej * .68, .27], [s.hoej * .42, .27], [s.hoej * .16, .24]]) { proj.copy(K.V3(...s.at, s.gulv + h)); const D = proj.distanceTo(cam.position); proj.project(cam); if (proj.z > 1) continue; const px = (proj.x + 1) / 2 * innerWidth, py = (1 - proj.y) / 2 * innerHeight, R = r / D / Math.tan(cam.fov * Math.PI / 360) * innerHeight / 2, e = Math.hypot(px - x, py - y) - R; if (e < d) { d = e; dyb = D; } } if (d < tol) { const v = Math.max(0, d) + dyb * .5; if (v < m) { m = v; b = s; } } }
@@ -393,7 +396,11 @@ let tur = null, ture = null, roll = 0, zoom = 0, glance = [0, 0]; const TURE = [
 const TURE13 = [
   ['Ankomsten', 'Fra kysten over dæmningen, forbi forborgen og over træbroen til byggepladsen.'],
   ['Rundt om borgen', 'I luften om graven, ringmuren og de to tårne, og til sidst hen over gården.'],
-  ['På byggepladsen', 'Gennem porten, forbi mursten og kalk, ind i begge tårne og op på muren.']], turNu = () => aar === 1313 ? TURE13 : TURE;
+  ['På byggepladsen', 'Gennem porten, forbi mursten og kalk, ind i begge tårne og op på muren.']], turNu = () => aar === 1672 ? TURE72 : aar === 1313 ? TURE13 : TURE;
+const TURE72 = [
+  ['Ankomsten', 'Fra kysten over dæmningen, ad den nye vej forbi vognene og ind i slottet, der er ved at blive revet ned.'],
+  ['Rundt om borgen', 'I luften om havnen, skibet, de halve mure og tårnet.'],
+  ['På byggepladsen', 'Gennem porten og rundt mellem stakkene af rensede sten.']];
 const turnavne = () => aar !== 1400 ? turNu() : TURE.map(([n, x]) => [n, x.replace('forbi ladegården og ridebanen', 'op over øen forbi forborgen').replace('I luften om ladegården, voldgravene', 'I luften om forborgen, voldgravene').replace('boder, dyr, småhuse og skriverstue', 'boder, dyr og småhuse')]);
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const turfil = {}, hentTure = async () => { const y = aar; ture = turfil[y] ??= await (await fetch(`./ture${y}.json`)).json(); };
@@ -418,9 +425,9 @@ function dusk() {
 $('vinter').onclick = () => { frostWish = frostWish ? 0 : 1; store.set('kalo-vinter', frostWish > 0); if (!frostWish && !flying && !tur && blocked(me.x, me.y, me.f)) goto(vp); dusk(); };
 // ---------- 1400 eller 1500 ----------
 const relight = y => { lys.saet(y); if (!lys.klar(y)) lys.hent(y).then(() => { alle.rooms.forEach(r => { r.lys = r.lysNat = undefined; }); dirty = true; }); };
-const titler = () => { $('split').children[1].textContent = tr({ 1313: 'År 1313', 1400: '1400-tallet', 1500: 'Omkring 1500' }[aar]); stedTekst(); };
+const titler = () => { $('split').children[1].textContent = tr({ 1313: 'År 1313', 1400: '1400-tallet', 1500: 'Omkring 1520', 1672: 'År 1672' }[aar]); stedTekst(); };
 function setAar(y) {
-  aar = y; idag = false; store.set('kalo-aar', y); musik?.nytAar(); K.setAar(y); shared.uBro.value = y === 1500 ? 1 : 0; saetHoejde(); ged.hent(y).then(() => dirty = true, () => {}); if (!lands[y]) { lands[y] = K.buildLand(mats); scene.add(lands[y]); tune(); paint(); } udvalg(); relight(y); alle.rooms.forEach(r => { r.lys = r.lysNat = undefined; }); here = undefined;
+  aar = y; idag = false; store.set('kalo-aar', y); musik?.nytAar(); K.setAar(y); shared.uBro.value = y >= 1500 ? 1 : 0; saetHoejde(); ged.hent(y).then(() => dirty = true, () => {}); if (!lands[y]) { lands[y] = K.buildLand(mats); scene.add(lands[y]); tune(); paint(); } udvalg(); relight(y); alle.rooms.forEach(r => { r.lys = r.lysNat = undefined; }); here = undefined;
   const l = [...torches, ...K.lights].filter(nuFindes); skaer.geometry.dispose(); skaer.geometry = halos(l, mats.skaer).geometry; for (const m of [...flame.children, ...fakkel.children]) m.visible = K.iAar(m.userData, y);
   torches.filter(t => !t.lygte && nuFindes(t)).sort((a, b) => Math.hypot(a.at[0] + 14, a.at[1] - 10) - Math.hypot(b.at[0] + 14, b.at[1] - 10)).slice(0, 12).forEach((t, i) => shared.uBaal.value[i].set(t.at[0], t.at[2], -t.at[1], t.r > .2 ? 30 : 17));
   for (const k in maps) { maps[k].dispose(); delete maps[k]; } sun.shadow.map = null; titler();
@@ -443,8 +450,8 @@ function pose() {
   cam.updateProjectionMatrix(); hoved.copy(cam.position);
 }
 function scene_(old) {                                      // hvad der er fremme i billedet. old: i dag
-  const ar = mode === 'ar'; const da = !old && !ar, y5 = aar === 1500, y4 = aar === 1400, y3 = aar === 1313; castle.body.visible = !old && !y3; borg13.visible = !old && y3; flame.visible = !old && !ar && mode === 'walk'; castle.tower.visible = !old && !y3 && !(ar && (oppe() || iTaarn(here))); castle.yard.visible = da && !y3; gods.visible = da; liv.visible = folk.visible = da && !y3; gods15.visible = liv15.visible = folk15.visible = da && y5; gods14.visible = folk14.visible = da && y4; gods13.visible = folk13.visible = da && y3; skriver.visible = !old && (y5 || falskSkriver) && !(ar && !locked); istap.forEach((m, i) => { m.visible = da && frost > .4 && [!y3, y5, y4, y3][i]; }); sne.visible = !ar && frost > .02 && !here; sten.visible = old && !ar; fakkel.visible = skaer.visible = !old && !ar && night > .02; ruin.visible = bridgeNow.visible = old && !ar; bridge.visible = da && !y3; for (const y in lands) lands[y].visible = !ar && +y === (old ? 1500 : aar); sky.visible = !ar; outline.visible = ar && !locked && started;
-  if (ar && !locked) castle.body.visible = castle.tower.visible = borg13.visible = false;
+  const ar = mode === 'ar'; const da = !old && !ar, y5 = aar === 1500, y4 = aar === 1400, y3 = aar === 1313, y7 = aar === 1672, yb = !y3 && !y7; castle.body.visible = !old && yb; borg13.visible = !old && y3; borg72.visible = !old && y7; gods72.visible = folk72.visible = da && y7; flame.visible = !old && !ar && mode === 'walk'; castle.tower.visible = !old && yb && !(ar && (oppe() || iTaarn(here))); castle.yard.visible = da && yb; gods.visible = da; liv.visible = folk.visible = da && yb; gods15.visible = liv15.visible = folk15.visible = da && y5; gods14.visible = folk14.visible = da && y4; gods13.visible = folk13.visible = da && y3; skriver.visible = !old && (y5 || falskSkriver) && !(ar && !locked); istap.forEach((m, i) => { m.visible = da && frost > .4 && [yb, y5, y4, y3][i]; }); sne.visible = !ar && frost > .02 && !here; sten.visible = (old || y7) && !ar; fakkel.visible = skaer.visible = !old && !ar && night > .02; ruin.visible = bridgeNow.visible = old && !ar; bridge.visible = da && !y3; for (const y in lands) lands[y].visible = !ar && +y === (old ? 2026 : aar); sky.visible = !ar; outline.visible = ar && !locked && started;
+  if (ar && !locked) castle.body.visible = castle.tower.visible = borg13.visible = borg72.visible = false;
   flok.let = quality === 'let'; flok.syn({ x: hoved.x, y: -hoved.z, z: hoved.y }, vr?.aktiv ? 14 : 0); stilSkilte(old); skilte.visible = !ar || locked; ged.g.visible = ged.klar && !old && !ar; scene.userData.spil?.(da);
 }
 function draw(old, x0, x1) {                               // Billedet tegnes kun mellem x0 og x1
@@ -485,9 +492,9 @@ const spil = lavSpil({ gruppe: spilgruppe, scene, cam, store, ged, yaw: () => ya
   hvor: () => hvor, saetHvor: v => { hvor = v; }, begynd: y => { idag = false; if (vedLag) saetVed(false); if (glid || drone) { stilStart(); } if (tur) stopTur(); if (flying) setFly(false); if (mode === 'ar') setMode('walk'); if (aar !== y) setAar(y); cmp = cmpWish = false; dirty = true; }, stoppet: y => { if (y !== aar) setAar(y); dirty = true; } });
 scene.userData.spil = v => { spilgruppe.visible = v && spil.igang && spil.nu.id === '66' && spil.nu.viser(); const f = spil.SPIL.find(s => s.id === 'falsk').ting; f.visible = v && spil.nu?.id === 'falsk'; };
 // solide klodser og rum skal være klar, før første visning
-const lys = (() => { const l = lavLys({ borg13, gods13, skriver, gods15, gods14, liv15, borg: castle.body, taarn: castle.tower, gaard: castle.yard, bro: bridge, bronu: bridgeNow, ruin, gods, liv, sten }), k = new Set(); return { saet: l.saet, klar: y => k.has(y), hent: (y, f) => l.hent(y, f).then(() => k.add(y)) }; })();
+const lys = (() => { const l = lavLys({ borg13, gods13, borg72, gods72, skriver, gods15, gods14, liv15, borg: castle.body, taarn: castle.tower, gaard: castle.yard, bro: bridge, bronu: bridgeNow, ruin, gods, liv, sten }), k = new Set(); return { saet: l.saet, klar: y => k.has(y), hent: (y, f) => l.hent(y, f).then(() => k.add(y)) }; })();
 const soeg = new URLSearchParams(location.search), nytSkygge = () => { for (const k in maps) { maps[k].dispose(); delete maps[k]; } sun.shadow.map = null; dirty = true; };
-{ const y = +soeg.get('aar'); if ([1313, 1400, 1500].includes(y)) aar = y; }
+{ let y = +soeg.get('aar'); if (y === 1520) y = 1500; if (AARENE.includes(y)) aar = y; }
 dusk(); tune(); paint(); await Promise.all([lys.hent(1400, v => aabning.frem('lys', aar === 1400 ? v : v * .7)).then(() => lys.hent(aar)), Promise.race([mats.done, new Promise(r => setTimeout(r, 20000))])]); aabning.frem('lys', 1); aabning.frem('billeder', 1); await setMode('walk'); setAar(aar); startDrone(); tegn(); aabning.frem('byg', 1); requestAnimationFrame(frame);
 hjaelp = lavHjaelp({ store, touch: touchy, fortael: () => rundtur.start(), T: () => { const gaar = mode === 'walk' && !flying && !tur && !optaget(); return { t: (performance.now() - startet) / 1000, gaar, flyver: flying && !tur, cmp: cmpOn(), inde: !!here, spil: spil.igang, stille: !startet || optaget() || !!tur || mode === 'ar' || !!vr?.aktiv || !!document.querySelector('dialog[open]') }; },
   person: (() => { let s = null, n = 0; return () => { if (idag || !visSkilte || spil.egenGed) return null; if (++n % 5 === 1 || !s?.o.visible) { let m = 17; s = null; for (const q of STANDERE) { if (!q.o.visible) continue; const d = Math.hypot(q.at[0] - me.x, q.at[1] - me.y); if (d < m && d > 1.5) { proj.copy(K.V3(...q.at, q.hz)).project(cam); if (proj.z < 1 && Math.abs(proj.x) < .8 && Math.abs(proj.y) < .7) { const v = K.V3(...q.at, q.hz).sub(cam.position), L = v.length(); straale.set(cam.position, v.normalize()); straale.far = L - .4; if (!straale.intersectObjects(faste().flatMap(g => g.children), false).length) { m = d; s = q; } } } } } if (!s) return null; proj.copy(K.V3(...s.at, s.gulv + s.skive.position.y + s.skive.scale.x * .55)).project(cam); return proj.z < 1 && Math.abs(proj.x) < .95 && Math.abs(proj.y) < .9 ? { x: (proj.x + 1) / 2 * innerWidth, y: (1 - proj.y) / 2 * innerHeight } : null; }; })() });
@@ -534,5 +541,5 @@ const gaaVR = () => vr.begynd().then(() => maal('vr', 'VR startet')).catch(e => 
 vr.findes().then(v => { $('vr').hidden = $('velk-vr').hidden = !v; if (v) matsFor('let'); }); $('vr').onclick = $('velk-vr').onclick = gaaVR;
 vedSprog(() => { spil.tekst(); shown = ''; chrome(); dusk(); titler(); menuTekst(); kortTekst(); adjust(); hjaelp.tegn(); pauseTekst(); offline.tegn(); gpsVist = ''; if (tur) $('tur-navn').textContent = tr(turNu()[tur.i][0]); dirty = true; });
 // resten hentes, mens man ser på: først folkene, så de store billeder (hvis telefonen kan følge med), og til sidst lyset til de andre årstal
-flok.hent().then(() => { nytSkygge(); saetHoejde(); }, e => console.warn('figurer', e)).then(async () => { if (oensket === 'fuld' || oensket !== 'let' && !(fps && fps < 20)) await setQuality('fuld', false); for (const y of [1313, 1500]) await lys.hent(y); });
-window.kalo = { drone: () => drone, glid: () => glid, tidTil, hjaelp, rundtur, startDrone, stilStart, foto, link, PLACES, slug, saetVed, tegn, lys, pick, delt, klar: () => quality, vr, fri, musik, flok, STANDERE, parts: { borg13, gods13, borg: castle.body, taarn: castle.tower, gaard: castle.yard, bro: bridge, bronu: bridgeNow, ruin, land: lands[1500], skriver, gods, gods15, gods14, liv, liv15, sten }, lands, folk: [folk, folk15, folk14, folk13], setAar, setFrost: v => { frost = frostWish = v; dusk(); }, solid: () => solid, fakler: torches, tur: (i, s) => startTur(i).then(() => { tur.t = s; tur.play = false; ride(0); }), setNight: v => { nightWish = v; night = v; dusk(); }, setAlive, cmpOff: () => { cmp = cmpWish = false; dirty = true; }, setBrick, setQuality, quality: () => quality, fps: () => fps, info: gl.info, ildsteder: K.lights, me, cal, goto: id => goto(K.VIEWPOINTS.find(v => v.id === id)), state: () => ({ mode, cmp: cmpOn(), navn: whereAmI(), split, yaw, pitch, flying, run, locked, started }), look: (y, p) => { yaw = y; pitch = p; dirty = true; }, blocked, support, stand, get rooms() { return rooms; }, get aar() { return aar; }, roomAt, exposure: () => gl.toneMappingExposure, skilte: STANDERE, ramt, visSkilt, cam, gotoRoom, ged, gedRamt, visGed, spil };
+flok.hent().then(() => { nytSkygge(); saetHoejde(); }, e => console.warn('figurer', e)).then(async () => { if (oensket === 'fuld' || oensket !== 'let' && !(fps && fps < 20)) await setQuality('fuld', false); for (const y of [1313, 1500, 1672]) await lys.hent(y); });
+window.kalo = { vis: ([x, y, z, a, b, c], nu = false) => { stand(x, y, z, [a, b, c]); setFly(true, true); me.x = x; me.y = y; me.z = z; aim(me, [a, b, c]); idag = nu; cmp = cmpWish = false; dirty = true; return [me.x, me.y, me.z]; }, drone: () => drone, glid: () => glid, tidTil, hjaelp, rundtur, startDrone, stilStart, foto, link, PLACES, slug, saetVed, tegn, lys, pick, delt, klar: () => quality, vr, fri, musik, flok, STANDERE, parts: { borg13, gods13, borg72, gods72, borg: castle.body, taarn: castle.tower, gaard: castle.yard, bro: bridge, bronu: bridgeNow, ruin, land: lands[2026], skriver, gods, gods15, gods14, liv, liv15, sten }, lands, folk: [folk, folk15, folk14, folk13, folk72], setAar, setFrost: v => { frost = frostWish = v; dusk(); }, solid: () => solid, fakler: torches, tur: (i, s) => startTur(i).then(() => { tur.t = s; tur.play = false; ride(0); }), setNight: v => { nightWish = v; night = v; dusk(); }, setAlive, cmpOff: () => { cmp = cmpWish = false; dirty = true; }, setBrick, setQuality, quality: () => quality, fps: () => fps, info: gl.info, ildsteder: K.lights, me, cal, goto: id => goto(K.VIEWPOINTS.find(v => v.id === id)), state: () => ({ mode, cmp: cmpOn(), navn: whereAmI(), split, yaw, pitch, flying, run, locked, started }), look: (y, p) => { yaw = y; pitch = p; dirty = true; }, blocked, support, stand, get rooms() { return rooms; }, get aar() { return aar; }, roomAt, exposure: () => gl.toneMappingExposure, skilte: STANDERE, ramt, visSkilt, cam, gotoRoom, ged, gedRamt, visGed, spil };
